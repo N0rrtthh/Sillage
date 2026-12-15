@@ -2,7 +2,9 @@
 
 A private, offline-first journal for a fragrance collection. Record what you own, what you used to own and what you want. Log what you wear, and get a daily suggestion based on your own collection, the season, the occasion and what you haven't worn lately. When you can't decide, spin the roulette.
 
-It's a PWA: install it on a phone or desktop and it works with no connection. Cloud sync between devices through Supabase is optional.
+It's a PWA (install it from the browser on a phone or desktop) and an Android app (APK). Both work with no connection. Cloud sync between devices through Supabase is optional.
+
+Live web version: https://n0rrtthh.github.io/Sillage/
 
 See [docs/VISION.md](docs/VISION.md) for the product vision and [docs/DECISIONS.md](docs/DECISIONS.md) for the technical choices.
 
@@ -15,7 +17,9 @@ See [docs/VISION.md](docs/VISION.md) for the product vision and [docs/DECISIONS.
 | **Fragrance detail** | Stats, notes pyramid, tags, personal notes and rating. Ownership history covers each bottle, decant or sample: when and how you got it, the price, and when and why it left (used up, sold, swapped, gifted). A bottle can be reopened. Relations (flanker, dupe, similar, layers with) appear from both sides. Wear history. Delete has an undo. |
 | **Roulette** | A weighted spin over the collection. Filters: season, "not worn in the last N days", format and occasion. A temperature control sets how much scores matter. The odds are listed, and the animation follows reduced-motion settings. |
 | **Journal** | Every wear grouped by month, with 30-day stats. Log, edit and delete wears, with undo. |
-| **Settings** | Account (sign in, sign up, emailed link, password reset, new password, sign out); sync status, Sync now, Full resync and rows the server rejected; hemisphere; JSON export and import; erase this device. |
+| **Settings** | Account (sign in, sign up, emailed link, password reset, new password, sign out); sync status, Sync now, Full resync and rows the server rejected; hemisphere; fragrance lookup (optional Fragella key, find missing photos); JSON export and import; erase this device. |
+| **Name suggestions** | Type a few letters of a name in Add a fragrance and Sillage suggests matching fragrances, with thumbnails ("sospiro" → Sospiro Vibrato). Picking one fills the name and house, plus concentration, family, year and notes where the catalogue has them, without overwriting what you typed. Fragrances already on your shelf are shown first, so you don't add one twice. |
+| **Photos** | A photo for each fragrance. Picking a suggestion fetches its photo automatically, like subtitles in VLC. You can also search online from the detail page, choose your own picture or paste a picture's link. The background is removed on the device so the bottle sits on a transparent background. Tap leftover background to remove it, or adjust how much is removed. "Find photos for my shelf" in Settings fills in every missing photo. Photos are kept on the device, included in backups and synced through Supabase Storage. |
 | **Offline** | All data lives in IndexedDB first. A service worker precaches the app, so it starts with no network. Storage persistence is requested. |
 | **Sync** | Optional. Each device keeps working offline and syncs in the background when online, with last-writer-wins on conflicts. Details are in DECISIONS. |
 
@@ -23,6 +27,7 @@ See [docs/VISION.md](docs/VISION.md) for the product vision and [docs/DECISIONS.
 
 - Node.js 20.19+ or 22.12+ (developed on Node 24)
 - For end-to-end tests: Google Chrome installed (Playwright uses `channel: 'chrome'`)
+- For the Android app: Android Studio (it provides the Android SDK and the JDK 21 the build needs). See [Android app](#android-app).
 - For database tests: PostgreSQL 17 binaries (`initdb`, `pg_ctl`, `psql`) on `PATH`, or `PG_BIN` set to their folder. Docker isn't needed.
 
 ## Run it
@@ -51,9 +56,10 @@ npm run preview
 
 | Command | What it runs |
 | --- | --- |
-| `npm test` | Unit tests (Vitest, jsdom with fake-indexeddb): domain logic, recommendations, roulette, validation, the repository, the sync engine and the sync scheduler |
-| `npm run test:db` | Creates a throwaway PostgreSQL cluster on port 54329, applies a stub of Supabase's `auth` schema and the real migration, then tests RLS, tenancy, constraints, the last-writer-wins trigger and full two-device sync against it |
-| `npm run test:e2e` | Playwright on the production build (`vite preview`), desktop and Pixel 7 viewports. Fails on any console error. Includes an offline reload through the service worker and a horizontal-overflow check |
+| `npm test` | Unit tests (Vitest, jsdom with fake-indexeddb): domain logic, recommendations, roulette, validation, the repository and photos, database upgrades, the sync engine and scheduler, background removal, catalogue parsing |
+| `npm run test:db` | Creates a throwaway PostgreSQL cluster on port 54329, applies a stub of Supabase's `auth` schema and the real migration, then tests RLS, tenancy, constraints, the last-writer-wins trigger, photo storage policies and full two-device sync, photos included |
+| `npm run test:e2e` | Playwright on the production build (`vite preview`), desktop and Pixel 7 viewports. Fails on any console error. Includes an offline reload through the service worker, a horizontal-overflow check, and name suggestions and photos against mocked catalogues |
+| `npm run test:e2e:pages` | The same tests on a build served under `/Sillage/`, as on GitHub Pages |
 | `npm run typecheck` / `npm run lint` | TypeScript (strict) and ESLint |
 | `npm run test:all` | All of the above |
 
@@ -66,7 +72,7 @@ $env:PG_BIN = "C:\Program Files\PostgreSQL\17\bin"; npm run test:db
 You only need this to sync between devices.
 
 1. **Create a project** at https://supabase.com/dashboard.
-2. **Apply the schema.** Open SQL Editor, paste the contents of `supabase/migrations/20261215000000_init.sql` and run it. Or use the CLI:
+2. **Apply the schema.** Open SQL Editor and run each file in `supabase/migrations/` in order: `20261215000000_init.sql` (tables, RLS, sync trigger), then `20261216000000_photos.sql` (photo columns, plus the private `photos` storage bucket and its per-user policies). Or use the CLI:
    ```powershell
    npx supabase link --project-ref <your-project-ref>
    ```
@@ -75,7 +81,7 @@ You only need this to sync between devices.
    ```
 3. **Configure auth** (Authentication → URL Configuration):
    - Site URL: your deployed origin, e.g. `https://sillage.example.com`
-   - Redirect URLs: add `https://sillage.example.com/settings` and, for local work, `http://localhost:5173/settings` and `http://localhost:4173/settings`. Confirmation, magic-link and password-reset emails return to `/settings`.
+   - Redirect URLs: add `https://sillage.example.com/settings` (on GitHub Pages: `https://n0rrtthh.github.io/Sillage/settings`) and, for local work, `http://localhost:5173/settings` and `http://localhost:4173/settings`. Confirmation, magic-link and password-reset emails return to `/settings`.
    - Under Providers → Email, keep "Confirm email" on (recommended). The app tells new users to check their inbox.
    - For real use, set up custom SMTP. Supabase's built-in sender is heavily rate-limited.
 4. **Set environment variables.** Copy `.env.example` to `.env.local` and fill in:
@@ -84,11 +90,58 @@ You only need this to sync between devices.
    VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
    ```
    Find these under Project Settings → API. Use the **publishable** (or legacy `anon`) key, **never** `service_role`. Row-level security is what protects the data, and the publishable key is safe to ship in the bundle.
-5. **Rebuild.** The variables are read at build time.
+5. **Rebuild.** The variables are read at build time. For the GitHub Pages workflow and the APK workflow, add them as repository **variables** (Settings → Secrets and variables → Actions → Variables) with the same names.
 
 When you sign in, everything already on the device is moved into your account and uploaded. Signing out syncs first, refuses to go ahead while changes are still pending (unless you choose to discard them), and then erases the device.
 
+## Fragrance lookup (photos and suggestions)
+
+Suggestions and photos come from two sources:
+
+- **[Open Beauty Facts](https://world.openbeautyfacts.org)**: free, no key, photos under CC BY-SA 3.0 (Sillage shows the credit and links to the product page). Good for mainstream bottles. Niche houses are often missing (Sospiro, Creed and Xerjoff weren't found when this was written). It allows about 10 searches a minute.
+- **[Fragella](https://fragella.com)** (optional): a fragrance database with niche houses, full note pyramids, seasons and occasions. Get an API key from them and paste it in Settings → Fragrance lookup. The key stays on the device and is only sent to Fragella.
+
+Fragrantica isn't used: it has no public API and its terms forbid scraping.
+
+If nothing is found, add a photo by hand: on the fragrance's page, tap the picture → **Choose a photo**. On the website, pasting a picture's link only works for sites that allow other sites to load their pictures. Many shops don't, and Sillage says so; save the picture and choose it instead. The Android app can load any link.
+
+Background removal works best on product shots with a plain backdrop (white or a single colour). On busy photos Sillage keeps the photo as it is; you can turn removal on and tap the background to remove it by hand.
+
+## Android app
+
+The Android app is the same app wrapped with [Capacitor](https://capacitorjs.com). It runs fully offline and supports sync like the website. Back closes a sheet, then goes back. Export opens the Android share sheet.
+
+**Build it locally** (needs Android Studio, which includes the Android SDK and the JDK 21 the build requires; set `JDK21_HOME` if your JDK 21 is elsewhere):
+
+```powershell
+npm run android:build
+```
+
+The APK is at `android/app/build/outputs/apk/debug/app-debug.apk`. Copy it to the phone and open it (allow "install unknown apps" for your file manager), or install it with `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`. `npm run android:open` opens the project in Android Studio.
+
+**Signed release APK.** A debug APK is signed with a key on your machine, so a debug APK built elsewhere won't install over it without uninstalling first, which erases on-device data. For APKs you'll keep updating, make a release key once and keep it safe (if it's lost, the app can't be updated in place again):
+
+```powershell
+& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -keystore sillage-release.jks -alias sillage -keyalg RSA -keysize 2048 -validity 10000
+```
+
+```powershell
+$env:SILLAGE_KEYSTORE_FILE = "$PWD\sillage-release.jks"; $env:SILLAGE_KEYSTORE_PASSWORD = "<your password>"; $env:SILLAGE_KEY_ALIAS = "sillage"; $env:SILLAGE_VERSION_CODE = "2"; npm run android:release
+```
+
+The output is `android/app/build/outputs/apk/release/app-release.apk`. Raise `SILLAGE_VERSION_CODE` for each release. The version name comes from `package.json`. Don't commit the `.jks` file.
+
+**Build it on GitHub.** `.github/workflows/android.yml` builds the APK. Run it from the Actions tab (Android APK → Run workflow) and download the `sillage-apk` artifact, or push a tag such as `v1.0.1` to attach the APK to a GitHub Release. Without secrets it builds a debug APK, signed with a different throwaway key on every run. For a signed release, add the repository secrets `ANDROID_KEYSTORE_BASE64` (the output of `[Convert]::ToBase64String([IO.File]::ReadAllBytes("sillage-release.jks"))`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and, if different, `ANDROID_KEY_PASSWORD`.
+
+**Sync in the app.** Emails (confirmation, password reset) open the website, not the app. Confirm there, then sign in with your password in the app. Emailed sign-in links are hidden in the app for that reason.
+
 ## Deploy
+
+**GitHub Pages** (already set up): `.github/workflows/deploy.yml` typechecks, lints, runs the unit tests, builds with the `/Sillage/` base path and publishes on every push to `main`. In the repository's Settings → Pages, Source must be **GitHub Actions**. A deep link like `/Sillage/shelf` is served by `404.html` (GitHub Pages has no rewrites), so it works but reports a 404 status, which is harmless for an app. To check a Pages build locally:
+
+```powershell
+npm run test:e2e:pages
+```
 
 It's a static SPA. Any static host works if it rewrites unknown paths to `/index.html` and doesn't cache `sw.js` for long.
 
@@ -104,12 +157,15 @@ Serve it over HTTPS: service workers and installing require it, except on localh
 src/domain/    pure logic: types, dates and seasons, search, status, recommend, roulette, validation
 src/db/        Dexie schema and the repository (all writes go through it)
 src/sync/      sync engine, scheduler, Supabase adapter (loaded only when configured)
+src/photos/    image decoding, background removal, catalogue lookups, batch photo finder
+src/native/    Android-only code (back button, share sheet, native HTTP), loaded only in the app
+android/       Capacitor Android project
 src/auth/      session provider and account actions
 src/ui/        screens, components, styles
-supabase/      SQL migration (tables, RLS, sync trigger)
+supabase/      SQL migrations (tables, RLS, sync trigger; photo columns and storage bucket)
 tests/unit/    Vitest unit tests
 tests/db/      Postgres integration tests and the auth stub
 e2e/           Playwright tests
-scripts/       DB test runner, icon generator, screenshot capture
+scripts/       DB test runner, Android build, Pages e2e, icon generators, screenshot capture
 docs/          vision, decisions, checklist, screenshots
 ```

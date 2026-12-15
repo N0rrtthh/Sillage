@@ -117,7 +117,7 @@ describe('repo', () => {
 
     const other = fresh();
     const counts = await other.importFile(file);
-    expect(counts).toEqual({ fragrances: 2, holdings: 0, wears: 1, relations: 1 });
+    expect(counts).toEqual({ fragrances: 2, holdings: 0, wears: 1, relations: 1, photos: 0 });
     const imported = await other.db.fragrances.toArray();
     expect(imported.map((f) => f.id)).not.toContain(a);
     const rel = (await other.db.relations.toArray())[0]!;
@@ -143,5 +143,85 @@ describe('repo', () => {
     expect(await r.db.fragrances.count()).toBe(0);
     expect(await r.db.meta.get('pref:hemisphere')).toBeTruthy();
     expect(await r.db.meta.get('cursor:fragrances')).toBeUndefined();
+  });
+
+  describe('photos', () => {
+    const bytes = (...b: number[]) => new Uint8Array(b).buffer;
+
+    it('sets, replaces and removes a photo, queueing uploaded ones for deletion', async () => {
+      const r = fresh();
+      const id = await r.createFragrance(input('A'));
+      const p1 = await r.setPhoto(
+        id,
+        bytes(1, 2),
+        'image/webp',
+        'Open Beauty Facts contributors, CC BY-SA 3.0',
+        'https://world.openbeautyfacts.org/product/1',
+      );
+      let f = (await r.db.fragrances.get(id))!;
+      expect(f).toMatchObject({ photo_id: p1, photo_credit: 'Open Beauty Facts contributors, CC BY-SA 3.0', dirty: 1 });
+      expect(await r.pendingCount()).toBe(2); // the row and the file
+
+      await r.db.photos.update(p1, { uploaded: 1 }); // as if synced
+      const p2 = await r.setPhoto(id, bytes(3), 'image/png');
+      f = (await r.db.fragrances.get(id))!;
+      expect(f.photo_id).toBe(p2);
+      expect(f.photo_credit).toBeNull(); // a photo of your own has no credit
+      expect(await r.db.photos.get(p1)).toBeUndefined();
+      expect((await r.db.meta.get('photos:trash'))?.value).toEqual([p1]);
+
+      await r.removePhoto(id);
+      expect((await r.db.fragrances.get(id))!.photo_id).toBeNull();
+      expect(await r.db.photos.count()).toBe(0);
+      expect((await r.db.meta.get('photos:trash'))?.value).toEqual([p1]); // p2 was never uploaded
+    });
+
+    it('validates photos', async () => {
+      const r = fresh();
+      const id = await r.createFragrance(input('A'));
+      await expect(r.setPhoto(id, bytes(1), 'image/gif' as never)).rejects.toThrow(/format/);
+      await expect(r.setPhoto(id, new ArrayBuffer(0), 'image/webp')).rejects.toThrow(/too large/);
+      await expect(r.setPhoto(id, new ArrayBuffer(3 * 1024 * 1024 + 1), 'image/webp')).rejects.toThrow(/too large/);
+      await expect(r.setPhoto(id, bytes(1), 'image/webp', null, 'http://insecure.example')).rejects.toThrow(/https/);
+      await expect(r.setPhoto(crypto.randomUUID(), bytes(1), 'image/webp')).rejects.toThrow(/no longer exists/);
+      expect(await r.db.photos.count()).toBe(0); // nothing half-written
+    });
+
+    it('carries photos through export and import', async () => {
+      const r = fresh();
+      const a = await r.createFragrance(input('A'));
+      await r.createFragrance(input('B'));
+      await r.setPhoto(a, bytes(10, 20, 30), 'image/webp', 'Fragella', null);
+      const file = JSON.parse(JSON.stringify(await r.exportAll()));
+      expect(file.photos).toHaveLength(1);
+
+      const other = fresh();
+      const counts = await other.importFile(file);
+      expect(counts.photos).toBe(1);
+      const fa = (await other.db.fragrances.toArray()).find((f) => f.name === 'A')!;
+      const fb = (await other.db.fragrances.toArray()).find((f) => f.name === 'B')!;
+      expect(fb.photo_id).toBeNull();
+      expect(fa.photo_credit).toBe('Fragella');
+      const photo = (await other.db.photos.get(fa.photo_id!))!;
+      expect(new Uint8Array(photo.bytes)).toEqual(new Uint8Array([10, 20, 30]));
+      expect(photo).toMatchObject({ fragrance_id: fa.id, uploaded: 0 });
+    });
+
+    it('imports older backups that have no photos', async () => {
+      const r = fresh();
+      await r.createFragrance(input('A'));
+      const file = JSON.parse(JSON.stringify(await r.exportAll()));
+      delete file.photos;
+      const counts = await fresh().importFile(file);
+      expect(counts).toMatchObject({ fragrances: 1, photos: 0 });
+    });
+
+    it('wipe removes photos too', async () => {
+      const r = fresh();
+      const id = await r.createFragrance(input('A'));
+      await r.setPhoto(id, bytes(1), 'image/webp');
+      await r.wipe();
+      expect(await r.db.photos.count()).toBe(0);
+    });
   });
 });

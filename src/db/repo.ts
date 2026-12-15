@@ -1,5 +1,6 @@
 import { db as defaultDb, type SillageDB } from './db';
 import { canonicalEndpoints, newId, relationId } from '../domain/ids';
+import { fromBase64, toBase64 } from '../domain/bytes';
 import {
   fragranceInput,
   holdingInput,
@@ -12,8 +13,19 @@ import {
   type RelationInput,
   type WearInput,
 } from '../domain/validation';
-import type { Fragrance, Holding, Local, ReleasedHow, Relation, SuggestionEvent, SyncedTable, Wear } from '../domain/types';
-import { SYNCED_TABLES } from '../domain/types';
+import type {
+  Fragrance,
+  Holding,
+  Local,
+  Photo,
+  PhotoType,
+  ReleasedHow,
+  Relation,
+  SuggestionEvent,
+  SyncedTable,
+  Wear,
+} from '../domain/types';
+import { PHOTO_MAX_BYTES, PHOTO_TYPES, SYNCED_TABLES } from '../domain/types';
 
 /** What a delete touched, so it can be undone exactly. */
 export interface UndoToken {
@@ -64,7 +76,7 @@ export class Repo {
   async createFragrance(raw: FragranceInput, firstHolding?: HoldingInput): Promise<string> {
     const input = fragranceInput.parse(raw);
     const holding = firstHolding ? holdingInput.parse(firstHolding) : null;
-    const row: Local<Fragrance> = { ...this.base(), ...input };
+    const row: Local<Fragrance> = { ...this.base(), photo_id: null, photo_credit: null, photo_source: null, ...input };
     await this.db.transaction('rw', this.db.fragrances, this.db.holdings, async () => {
       await this.db.fragrances.add(row);
       if (holding) await this.db.holdings.add({ ...this.base(), fragrance_id: row.id, ...holding });
@@ -153,6 +165,71 @@ export class Repo {
   }
 
   // ---------- holdings (ownership history) ----------
+
+  // ---------- photos ----------
+
+  /**
+   * Gives a fragrance a new photo. The previous one is deleted locally and, if it had been
+   * uploaded, queued for deletion from cloud storage.
+   */
+  async setPhoto(
+    fragranceId: string,
+    bytes: ArrayBuffer,
+    type: PhotoType,
+    credit: string | null = null,
+    source: string | null = null,
+  ): Promise<string> {
+    if (!PHOTO_TYPES.includes(type)) throw new Error('That image format isn’t supported.');
+    if (bytes.byteLength === 0 || bytes.byteLength > PHOTO_MAX_BYTES) throw new Error('That photo is too large to store.');
+    if (credit !== null && credit.length > 300) throw new Error('Photo credit is too long.');
+    if (source !== null && !/^https:\/\/\S+$/.test(source)) throw new Error('Photo source must be an https link.');
+    const id = newId();
+    await this.db.transaction('rw', this.db.fragrances, this.db.photos, this.db.meta, async () => {
+      const f = await this.db.fragrances.get(fragranceId);
+      if (!f || f.deleted_at) throw new Error('That fragrance no longer exists.');
+      await this.db.photos.add({ id, fragrance_id: fragranceId, bytes, type, uploaded: 0, created_at: this.stamp() });
+      await this.db.fragrances.update(fragranceId, {
+        photo_id: id,
+        photo_credit: credit,
+        photo_source: source,
+        updated_at: this.stamp(),
+        dirty: 1,
+        sync_error: null,
+      });
+      if (f.photo_id) await this.discardPhoto(f.photo_id);
+    });
+    this.changed();
+    return id;
+  }
+
+  async removePhoto(fragranceId: string): Promise<void> {
+    await this.db.transaction('rw', this.db.fragrances, this.db.photos, this.db.meta, async () => {
+      const f = await this.db.fragrances.get(fragranceId);
+      if (!f?.photo_id) return;
+      await this.db.fragrances.update(fragranceId, {
+        photo_id: null,
+        photo_credit: null,
+        photo_source: null,
+        updated_at: this.stamp(),
+        dirty: 1,
+        sync_error: null,
+      });
+      await this.discardPhoto(f.photo_id);
+    });
+    this.changed();
+  }
+
+  /** Deletes a photo locally; remembers it for remote deletion if it may exist in storage. Call inside a transaction. */
+  private async discardPhoto(photoId: string): Promise<void> {
+    const old = await this.db.photos.get(photoId);
+    await this.db.photos.delete(photoId);
+    // A photo we never uploaded can't be in storage, unless it arrived from there (uploaded = 1),
+    // or this device never had the bytes (another device's photo): queue those.
+    if (!old || old.uploaded === 1) {
+      const trash = ((await this.db.meta.get('photos:trash'))?.value as string[] | undefined) ?? [];
+      if (!trash.includes(photoId)) await this.db.meta.put({ key: 'photos:trash', value: [...trash, photoId] });
+    }
+  }
 
   async addHolding(fragranceId: string, raw: HoldingInput): Promise<string> {
     const input = holdingInput.parse(raw);
@@ -288,6 +365,7 @@ export class Repo {
   async pendingCount(): Promise<number> {
     let n = 0;
     for (const t of SYNCED_TABLES) n += await this.table(t).where('dirty').equals(1).count();
+    n += await this.db.photos.where('uploaded').equals(0).count();
     return n;
   }
 
@@ -295,9 +373,10 @@ export class Repo {
   async wipe(): Promise<void> {
     await this.db.transaction(
       'rw',
-      [this.db.fragrances, this.db.holdings, this.db.wears, this.db.relations, this.db.suggestions, this.db.meta],
+      [this.db.fragrances, this.db.holdings, this.db.wears, this.db.relations, this.db.suggestions, this.db.photos, this.db.meta],
       async () => {
         await Promise.all([
+          this.db.photos.clear(),
           this.db.fragrances.clear(),
           this.db.holdings.clear(),
           this.db.wears.clear(),
@@ -326,6 +405,12 @@ export class Repo {
       this.db.wears.toArray(),
       this.db.relations.toArray(),
     ]);
+    const photos: NonNullable<ExportFile['photos']> = [];
+    for (const f of fragrances) {
+      if (f.deleted_at || !f.photo_id) continue;
+      const p: Photo | undefined = await this.db.photos.get(f.photo_id);
+      if (p) photos.push({ fragrance_id: f.id, type: p.type, data: toBase64(p.bytes), credit: f.photo_credit, source: f.photo_source });
+    }
     return {
       app: 'sillage',
       version: 1,
@@ -334,6 +419,7 @@ export class Repo {
       holdings: strip(holdings),
       wears: strip(wears),
       relations: strip(relations),
+      photos,
     } as ExportFile;
   }
 
@@ -341,7 +427,7 @@ export class Repo {
    * Adds an export's contents as new rows. Ids are regenerated so the same file
    * can be imported twice, or into another account, without colliding.
    */
-  async importFile(json: unknown): Promise<{ fragrances: number; holdings: number; wears: number; relations: number }> {
+  async importFile(json: unknown): Promise<{ fragrances: number; holdings: number; wears: number; relations: number; photos: number }> {
     const file = exportFile.parse(json);
     const idMap = new Map<string, string>();
     const mapId = (old: string) => {
@@ -369,8 +455,31 @@ export class Repo {
       const [from_id, to_id] = canonicalEndpoints(mapId(r.from_id), mapId(r.to_id), r.kind);
       relRows.push({ ...r, ...meta(r.created_at), id: await relationId(from_id, to_id, r.kind), from_id, to_id });
     }
-    await this.db.transaction('rw', [this.db.fragrances, this.db.holdings, this.db.wears, this.db.relations], async () => {
-      await this.db.fragrances.bulkAdd(fragrances.map((f) => ({ ...f, ...meta(f.created_at), id: mapId(f.id) })));
+    const photoRows: Photo[] = [];
+    const photoOf = new Map<string, { id: string; credit: string | null; source: string | null }>();
+    for (const p of file.photos ?? []) {
+      if (!known.has(p.fragrance_id) || photoOf.has(p.fragrance_id)) continue;
+      const bytes = fromBase64(p.data);
+      if (bytes.byteLength === 0 || bytes.byteLength > PHOTO_MAX_BYTES) continue;
+      const id = newId();
+      photoRows.push({ id, fragrance_id: mapId(p.fragrance_id), bytes, type: p.type, uploaded: 0, created_at: t });
+      photoOf.set(p.fragrance_id, { id, credit: p.credit, source: p.source });
+    }
+    await this.db.transaction('rw', [this.db.fragrances, this.db.holdings, this.db.wears, this.db.relations, this.db.photos], async () => {
+      await this.db.fragrances.bulkAdd(
+        fragrances.map((f) => {
+          const p = photoOf.get(f.id);
+          return {
+            ...f,
+            ...meta(f.created_at),
+            id: mapId(f.id),
+            photo_id: p?.id ?? null,
+            photo_credit: p?.credit ?? null,
+            photo_source: p?.source ?? null,
+          };
+        }),
+      );
+      await this.db.photos.bulkAdd(photoRows);
       await this.db.holdings.bulkAdd(
         holdings.map((h) => ({ ...h, ...meta(h.created_at), id: newId(), fragrance_id: mapId(h.fragrance_id) })),
       );
@@ -378,7 +487,13 @@ export class Repo {
       await this.db.relations.bulkPut(relRows);
     });
     this.changed();
-    return { fragrances: fragrances.length, holdings: holdings.length, wears: wears.length, relations: relRows.length };
+    return {
+      fragrances: fragrances.length,
+      holdings: holdings.length,
+      wears: wears.length,
+      relations: relRows.length,
+      photos: photoRows.length,
+    };
   }
 }
 

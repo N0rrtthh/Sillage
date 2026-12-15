@@ -25,7 +25,18 @@ writeFileSync(pwFile, 'test');
 if (run('initdb', ['-D', dataDir, '-U', 'postgres', '--auth=scram-sha-256', `--pwfile=${pwFile}`, '-E', 'UTF8', '--no-locale']) !== 0) {
   process.exit(1);
 }
-if (run('pg_ctl', ['-D', dataDir, '-o', `-p ${port} -c listen_addresses=127.0.0.1`, '-l', join(root, '.pgtest', 'server.log'), '-w', 'start']) !== 0) {
+if (
+  run('pg_ctl', [
+    '-D',
+    dataDir,
+    '-o',
+    `-p ${port} -c listen_addresses=127.0.0.1`,
+    '-l',
+    join(root, '.pgtest', 'server.log'),
+    '-w',
+    'start',
+  ]) !== 0
+) {
   process.exit(1);
 }
 
@@ -35,7 +46,9 @@ try {
   const client = new pg.Client({ connectionString: url });
   await client.connect();
   await client.query(readFileSync(join(root, 'tests', 'db', 'supabase-stub.sql'), 'utf8'));
-  const migrations = readdirSync(join(root, 'supabase', 'migrations')).filter((f) => f.endsWith('.sql')).sort();
+  const migrations = readdirSync(join(root, 'supabase', 'migrations'))
+    .filter((f) => f.endsWith('.sql'))
+    .sort();
   for (const m of migrations) {
     await client.query(readFileSync(join(root, 'supabase', 'migrations', m), 'utf8'));
     console.log(`applied ${m}`);

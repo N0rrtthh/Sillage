@@ -109,8 +109,8 @@ p {
   grid-template-columns: minmax(0, 1fr);
 }
 .main {
-  padding: 20px max(16px, env(safe-area-inset-left)) calc(var(--nav-h) + 28px + env(safe-area-inset-bottom))
-    max(16px, env(safe-area-inset-right));
+  padding: calc(20px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-left))
+    calc(var(--nav-h) + 28px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-right));
   width: 100%;
   max-width: 1040px;
   margin: 0 auto;
@@ -147,6 +147,17 @@ p {
 }
 .brand {
   display: none;
+}
+/* In the Android app the page runs edge to edge: keep scrolled content from showing through
+   the status bar. The inset is 0 in a browser, so this draws nothing there. */
+.shell::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 30;
+  height: env(safe-area-inset-top);
+  background: var(--bg);
+  pointer-events: none;
 }
 .sync-dot {
   position: fixed;
@@ -686,6 +697,12 @@ button.item {
   width: min(28vw, 120px);
   position: relative;
 }
+.hero .bottle-wrap img.photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 100 / 140;
+}
 .hero .bottle-wrap svg {
   display: block;
   width: 100%;
@@ -940,7 +957,7 @@ dialog.sheet {
   background: var(--surface);
   width: min(560px, 100vw);
   max-width: 100vw;
-  max-height: min(92dvh, 900px);
+  max-height: min(calc(92dvh - env(safe-area-inset-top)), 900px);
   border-radius: 20px 20px 0 0;
   margin: auto auto 0;
   box-shadow: 0 -8px 40px rgb(0 0 0 / 0.2);
@@ -1012,6 +1029,13 @@ dialog.sheet::backdrop {
   padding: 0 12px;
   cursor: pointer;
   border-radius: 10px;
+}
+
+/* photos take the drawn bottle's box; transparent cut-outs sit straight on the page */
+img.bottle.photo {
+  object-fit: contain;
+  object-position: center bottom;
+  flex: none;
 }
 
 /* ---------- empty ---------- */
@@ -1220,5 +1244,213 @@ details > summary {
   .toast button,
   .badge {
     min-height: 44px;
+  }
+}
+
+/* ---------- photos ---------- */
+.row.nowrap {
+  flex-wrap: nowrap;
+}
+.row.nowrap > .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+p.hint {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+/* the classic transparency checkerboard, so cut-out edges are easy to judge */
+.checker {
+  --c1: light-dark(#ffffff, #2a1e24);
+  --c2: light-dark(#ece4e1, #3a2c33);
+  background: repeating-conic-gradient(var(--c1) 0 25%, var(--c2) 0 50%) 0 0 / 20px 20px;
+}
+.photo-stage {
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  padding: 8px;
+  max-height: 46dvh;
+  overflow: hidden;
+}
+.photo-stage canvas {
+  display: block;
+  max-width: 100%;
+  max-height: calc(46dvh - 16px);
+  touch-action: manipulation;
+}
+.photo-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+  gap: 10px;
+}
+.photo-results button {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 8px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.photo-results button:hover,
+.photo-results button:focus-visible {
+  border-color: var(--wine);
+}
+.photo-results img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 6px;
+}
+.photo-results .name {
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.photo-results .meta {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.photo-button > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.photo-button > span svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.photo-button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 44px;
+}
+.photo-credit {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-2);
+  margin-top: 4px;
+  max-width: 150px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.photo-credit a {
+  color: inherit;
+}
+
+/* ---------- name suggestions ---------- */
+.suggest {
+  position: relative;
+}
+.suggest-pop {
+  position: absolute;
+  z-index: 15;
+  inset: calc(100% + 4px) 0 auto 0;
+  max-height: min(60dvh, 420px);
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.16);
+  padding: 6px;
+}
+.suggest-group {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.suggest-head {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+  padding: 6px 8px 2px;
+}
+.suggest-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
+}
+.suggest-item.active,
+.suggest-item:hover {
+  background: var(--blush);
+}
+.suggest-item img,
+.thumb-gap {
+  width: 36px;
+  height: 44px;
+  flex: none;
+  object-fit: contain;
+  border-radius: 4px;
+  background: #fff;
+}
+.thumb-gap {
+  background: var(--surface-2);
+}
+.suggest-item .name,
+.found-photo .name {
+  display: block;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.suggest-item .meta,
+.found-photo .meta {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.suggest-note {
+  font-size: 13px;
+  color: var(--ink-2);
+  padding: 8px;
+}
+.found-photo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-sm);
+}
+.found-photo img {
+  object-fit: contain;
+  border-radius: 6px;
+  flex: none;
+}
+.found-photo > span {
+  flex: 1;
+  min-width: 0;
+}
+@media (min-width: 640px) {
+  .form-grid.two > .found-photo {
+    grid-column: 1 / -1;
   }
 }

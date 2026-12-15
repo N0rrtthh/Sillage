@@ -60,4 +60,49 @@ export class SupabaseRemote implements RemoteStore {
       throw classify({ message: String(e) }, 0);
     }
   }
+
+  // ---- photos: private bucket "photos", one folder per user (see the photos migration) ----
+
+  async putPhoto(path: string, bytes: ArrayBuffer, type: string): Promise<void> {
+    const { error } = await this.client.storage
+      .from('photos')
+      .upload(path, new Blob([bytes], { type }), { contentType: type, upsert: true });
+    if (error) throw classifyStorage(error);
+  }
+
+  async getPhoto(path: string): Promise<{ bytes: ArrayBuffer; type: string } | null> {
+    const { data, error } = await this.client.storage.from('photos').download(path);
+    if (error) {
+      const e = classifyStorage(error);
+      if (e.code === 'not_found') return null;
+      throw e;
+    }
+    return { bytes: await data.arrayBuffer(), type: data.type };
+  }
+
+  async deletePhoto(path: string): Promise<void> {
+    // remove() succeeds for paths that don't exist
+    const { error } = await this.client.storage.from('photos').remove([path]);
+    if (error) throw classifyStorage(error);
+  }
+}
+
+interface StorageErrorLike {
+  message: string;
+  status?: number;
+  statusCode?: string;
+  code?: string;
+}
+
+/** Storage errors carry an HTTP status (and a service code) rather than a Postgres code. */
+export function classifyStorage(error: StorageErrorLike): RemoteError {
+  const status = error.status ?? Number(error.statusCode ?? 0);
+  const code = error.code ?? '';
+  if (status === 404 || code === 'NoSuchKey' || /not.?found/i.test(error.message))
+    return new RemoteError('row', error.message, 'not_found');
+  if (!status && /failed to fetch|network|load failed/i.test(error.message))
+    return new RemoteError('network', 'You appear to be offline.', code);
+  if (status === 401 || code === 'InvalidJWT') return new RemoteError('auth', 'Your session has expired. Sign in again to sync.', code);
+  if (status === 403 || status === 400 || status === 413 || status === 415) return new RemoteError('row', error.message, code);
+  return new RemoteError('server', error.message || `Storage error (${status})`, code);
 }

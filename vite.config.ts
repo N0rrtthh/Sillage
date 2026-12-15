@@ -5,13 +5,21 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   const cloud = Boolean(env.VITE_SUPABASE_URL && (env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON_KEY));
-  const base = process.env.GITHUB_PAGES === 'true' ? '/Sillage/' : '/';
+  // GitHub Pages serves a project site under /<repo>/; the Android app and other hosts serve from the root.
+  const native = process.env.SILLAGE_TARGET === 'android';
+  const repo = process.env.GITHUB_REPOSITORY?.split('/')[1] ?? 'Sillage';
+  const base = !native && process.env.GITHUB_PAGES === 'true' ? `/${repo}/` : '/';
   return {
     base,
-    define: { 'import.meta.env.VITE_APP_VERSION': JSON.stringify(process.env.npm_package_version ?? '') },
+    define: {
+      'import.meta.env.VITE_APP_VERSION': JSON.stringify(process.env.npm_package_version ?? ''),
+      'import.meta.env.VITE_NATIVE': JSON.stringify(native),
+    },
     plugins: [
       react(),
       VitePWA({
+        // The Android app ships its files inside the APK; a service worker would only add a stale cache.
+        disable: native,
         registerType: 'autoUpdate',
         injectRegister: false,
         includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
@@ -34,7 +42,8 @@ export default defineConfig(({ mode }) => {
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
           // A local-only build never loads the Supabase client, so don't cache it.
           globIgnores: cloud ? [] : ['**/supabase-*.js'],
-          navigateFallback: '/index.html',
+          // must be the precached URL under the base, or the worker fails to install on a subpath
+          navigateFallback: `${base}index.html`,
           cleanupOutdatedCaches: true,
         },
         devOptions: { enabled: false },
@@ -42,7 +51,8 @@ export default defineConfig(({ mode }) => {
     ],
     build: {
       target: 'es2022',
-      sourcemap: true,
+      // source maps help debug the website; they'd only bloat the APK
+      sourcemap: !native,
       rolldownOptions: {
         output: {
           // Libraries change rarely; separate chunks stay cached across app updates.

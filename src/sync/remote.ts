@@ -29,4 +29,10 @@ export interface RemoteStore {
   pull(table: SyncedTable, after: number, limit: number): Promise<RemoteRow[]>;
   /** Upsert on (user_id, id). Must throw RemoteError on failure. */
   push(table: SyncedTable, rows: Record<string, unknown>[]): Promise<void>;
+  /** Stores a photo file at `path` (`<user_id>/<photo_id>`), replacing any file there. */
+  putPhoto(path: string, bytes: ArrayBuffer, type: string): Promise<void>;
+  /** The photo file at `path`, or null if there's none (yet). */
+  getPhoto(path: string): Promise<{ bytes: ArrayBuffer; type: string } | null>;
+  /** Deletes the photo file at `path`; succeeds if it's already gone. */
+  deletePhoto(path: string): Promise<void>;
 }

@@ -80,4 +80,54 @@ export class PgRemote implements RemoteStore {
       throw toRemoteError(e);
     }
   }
+
+  // ---- photos, through storage.objects with the migration's RLS policies ----
+
+  async putPhoto(path: string, bytes: ArrayBuffer, type: string): Promise<void> {
+    if (this.offline) throw new RemoteError('network', 'offline');
+    // what the Storage API enforces from the bucket's settings before touching the table
+    const b = await this.p.query('select file_size_limit, allowed_mime_types from storage.buckets where id = $1', ['photos']);
+    const bucket = b.rows[0] as { file_size_limit: string | null; allowed_mime_types: string[] | null } | undefined;
+    if (!bucket) throw new RemoteError('row', 'Bucket not found');
+    if (bucket.file_size_limit && bytes.byteLength > Number(bucket.file_size_limit)) throw new RemoteError('row', 'Payload too large');
+    if (bucket.allowed_mime_types && !bucket.allowed_mime_types.includes(type)) throw new RemoteError('row', 'Invalid mime type');
+    try {
+      await asUser(this.p, this.userId, (c) =>
+        c.query(
+          `insert into storage.objects (bucket_id, name, metadata, stub_bytes) values ('photos', $1, $2, $3)
+           on conflict (bucket_id, name) do update set metadata = excluded.metadata, stub_bytes = excluded.stub_bytes, updated_at = now()`,
+          [path, { mimetype: type, size: bytes.byteLength }, Buffer.from(bytes)],
+        ),
+      );
+    } catch (e) {
+      throw toRemoteError(e);
+    }
+  }
+
+  async getPhoto(path: string): Promise<{ bytes: ArrayBuffer; type: string } | null> {
+    if (this.offline) throw new RemoteError('network', 'offline');
+    try {
+      const r = await asUser(this.p, this.userId, (c) =>
+        c.query(`select metadata, stub_bytes from storage.objects where bucket_id = 'photos' and name = $1`, [path]),
+      );
+      const row = r.rows[0] as { metadata: { mimetype: string }; stub_bytes: Buffer } | undefined;
+      if (!row) return null;
+      const bytes = row.stub_bytes.buffer.slice(
+        row.stub_bytes.byteOffset,
+        row.stub_bytes.byteOffset + row.stub_bytes.byteLength,
+      ) as ArrayBuffer;
+      return { bytes, type: row.metadata.mimetype };
+    } catch (e) {
+      throw toRemoteError(e);
+    }
+  }
+
+  async deletePhoto(path: string): Promise<void> {
+    if (this.offline) throw new RemoteError('network', 'offline');
+    try {
+      await asUser(this.p, this.userId, (c) => c.query(`delete from storage.objects where bucket_id = 'photos' and name = $1`, [path]));
+    } catch (e) {
+      throw toRemoteError(e);
+    }
+  }
 }

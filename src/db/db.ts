@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Fragrance, Holding, Local, Relation, SuggestionEvent, Wear } from '../domain/types';
+import type { Fragrance, Holding, Local, Photo, Relation, SuggestionEvent, Wear } from '../domain/types';
 
 export interface MetaRow {
   key: string;
@@ -12,6 +12,7 @@ export class SillageDB extends Dexie {
   wears!: EntityTable<Local<Wear>, 'id'>;
   relations!: EntityTable<Local<Relation>, 'id'>;
   suggestions!: EntityTable<SuggestionEvent, 'id'>;
+  photos!: EntityTable<Photo, 'id'>;
   meta!: EntityTable<MetaRow, 'key'>;
 
   constructor(name = 'sillage') {
@@ -24,6 +25,19 @@ export class SillageDB extends Dexie {
       suggestions: '++id, fragrance_id, at',
       meta: 'key',
     });
+    // v2: fragrance photos
+    this.version(2)
+      .stores({ photos: 'id, fragrance_id, uploaded' })
+      .upgrade((tx) =>
+        tx
+          .table('fragrances')
+          .toCollection()
+          .modify((f: Record<string, unknown>) => {
+            f.photo_id ??= null;
+            f.photo_credit ??= null;
+            f.photo_source ??= null;
+          }),
+      );
   }
 }
 

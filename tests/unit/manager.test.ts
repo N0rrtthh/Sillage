@@ -28,6 +28,19 @@ class MemoryRemote implements RemoteStore {
       this.rows.set(r.id as string, { ...(r as RemoteRow), table, sync_seq: ++this.seq });
     }
   }
+  files = new Map<string, { bytes: ArrayBuffer; type: string }>();
+  async putPhoto(path: string, bytes: ArrayBuffer, type: string) {
+    if (this.fail) throw this.fail;
+    this.files.set(path, { bytes, type });
+  }
+  async getPhoto(path: string) {
+    if (this.fail) throw this.fail;
+    return this.files.get(path) ?? null;
+  }
+  async deletePhoto(path: string) {
+    if (this.fail) throw this.fail;
+    this.files.delete(path);
+  }
 }
 
 const input = {

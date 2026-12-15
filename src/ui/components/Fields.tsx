@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
-import { Bottle } from './Bottle';
+import { FragranceArt } from './FragranceArt';
 import { matchesQuery } from '../../domain/search';
 import { CONCENTRATION_SHORT } from '../../domain/labels';
 import type { Fragrance } from '../../domain/types';
@@ -209,7 +209,7 @@ export function FragrancePicker({
   if (chosen) {
     return (
       <div className="item" style={{ gridTemplateColumns: '44px minmax(0,1fr) auto' }}>
-        <Bottle family={chosen.family} concentration={chosen.concentration} size={34} />
+        <FragranceArt fragrance={chosen} size={34} />
         <div>
           <div className="title">{chosen.name}</div>
           <div className="meta">{chosen.house}</div>
@@ -239,7 +239,7 @@ export function FragrancePicker({
         {results.map((f) => (
           <li key={f.id}>
             <button type="button" className="item" onClick={() => onChange(f.id)}>
-              <Bottle family={f.family} concentration={f.concentration} size={34} />
+              <FragranceArt fragrance={f} size={34} />
               <span>
                 <span className="title" style={{ display: 'block' }}>
                   {f.name}

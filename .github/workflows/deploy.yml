@@ -30,9 +30,18 @@ jobs:
 
       - run: npm ci
 
+      # don't publish a broken build
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
       - run: npm run build
         env:
           GITHUB_PAGES: true
+          # Optional cloud sync: set these under Settings → Secrets and variables → Actions → Variables.
+          # Left unset, the site is a local-only app.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
 
       # SPA fallback: GitHub Pages serves 404.html for unknown paths
       - run: cp dist/index.html dist/404.html

@@ -1,5 +1,5 @@
 import type { SillageDB } from '../db/db';
-import { SYNCED_TABLES, type SyncedTable } from '../domain/types';
+import { PHOTO_MAX_BYTES, PHOTO_TYPES, SYNCED_TABLES, type PhotoType, type SyncedTable } from '../domain/types';
 import { localDate } from '../domain/dates';
 import { RemoteError, type RemoteRow, type RemoteStore } from './remote';
 
@@ -8,6 +8,8 @@ export interface SyncReport {
   pulled: number;
   /** rows the server refused; they stay dirty with sync_error set and are retried next time */
   rejected: number;
+  photosUp: number;
+  photosDown: number;
 }
 
 const PUSH_BATCH = 200;
@@ -111,6 +113,90 @@ async function pullTable(db: SillageDB, remote: RemoteStore, table: SyncedTable,
   }
 }
 
+export const photoPath = (userId: string, photoId: string) => `${userId}/${photoId}`;
+
+/**
+ * Uploads photos this device made, before the rows that point at them are pushed, so another
+ * device never sees a photo_id whose file isn't there yet. Also deletes replaced photos.
+ */
+async function pushPhotos(db: SillageDB, remote: RemoteStore, userId: string, report: SyncReport) {
+  const pending = await db.photos.where('uploaded').equals(0).toArray();
+  for (const p of pending) {
+    const f = await db.fragrances.get(p.fragrance_id);
+    if (!f || f.photo_id !== p.id) {
+      await db.photos.delete(p.id); // replaced before it was ever uploaded
+      continue;
+    }
+    try {
+      await remote.putPhoto(photoPath(userId, p.id), p.bytes, p.type);
+    } catch (e) {
+      // a refused file (type, size, policy) mustn't block the rest; it's retried next sync
+      if (e instanceof RemoteError && e.kind === 'row') {
+        report.rejected++;
+        continue;
+      }
+      throw e;
+    }
+    await db.photos.update(p.id, { uploaded: 1 });
+    report.photosUp++;
+  }
+  const trash = ((await db.meta.get('photos:trash'))?.value as string[] | undefined) ?? [];
+  if (trash.length) {
+    for (const id of trash) {
+      try {
+        await remote.deletePhoto(photoPath(userId, id));
+      } catch (e) {
+        if (!(e instanceof RemoteError) || e.kind !== 'row') throw e; // refused: nothing more we can do
+      }
+    }
+    await db.transaction('rw', db.meta, async () => {
+      const now = ((await db.meta.get('photos:trash'))?.value as string[] | undefined) ?? [];
+      await db.meta.put({ key: 'photos:trash', value: now.filter((id) => !trash.includes(id)) });
+    });
+  }
+}
+
+/**
+ * Downloads photos that fragrances point at but this device doesn't have, and drops local
+ * photos nothing points at any more (another device replaced them). A file that isn't on the
+ * server yet is skipped and tried again next sync.
+ */
+async function pullPhotos(db: SillageDB, remote: RemoteStore, userId: string, report: SyncReport) {
+  const fragrances = await db.fragrances.toArray();
+  const wanted = new Map<string, string>();
+  for (const f of fragrances) if (f.photo_id) wanted.set(f.photo_id, f.id);
+  const have = await db.photos.toArray();
+  const haveIds = new Set(have.map((p) => p.id));
+  for (const p of have) if (!wanted.has(p.id) && p.uploaded === 1) await db.photos.delete(p.id);
+  for (const f of fragrances) {
+    if (f.deleted_at || !f.photo_id || haveIds.has(f.photo_id)) continue;
+    let file: Awaited<ReturnType<RemoteStore['getPhoto']>>;
+    try {
+      file = await remote.getPhoto(photoPath(userId, f.photo_id));
+    } catch (e) {
+      if (e instanceof RemoteError && e.kind === 'row') continue;
+      throw e;
+    }
+    if (!file || file.bytes.byteLength === 0 || file.bytes.byteLength > PHOTO_MAX_BYTES) continue;
+    const type: PhotoType = (PHOTO_TYPES as readonly string[]).includes(file.type) ? (file.type as PhotoType) : 'image/webp';
+    // the row may have changed while downloading; only keep the file if it's still wanted
+    await db.transaction('rw', db.fragrances, db.photos, async () => {
+      const now = await db.fragrances.get(f.id);
+      if (now?.photo_id === f.photo_id && !(await db.photos.get(f.photo_id!))) {
+        await db.photos.add({
+          id: f.photo_id!,
+          fragrance_id: f.id,
+          bytes: file.bytes,
+          type,
+          uploaded: 1,
+          created_at: new Date().toISOString(),
+        });
+        report.photosDown++;
+      }
+    });
+  }
+}
+
 /**
  * One full sync: push local changes (parents before children), then pull
  * everything newer than our cursors. Safe to run repeatedly; merges are
@@ -118,9 +204,11 @@ async function pullTable(db: SillageDB, remote: RemoteStore, table: SyncedTable,
  * and in the database trigger.
  */
 export async function syncOnce(db: SillageDB, remote: RemoteStore, userId: string): Promise<SyncReport> {
-  const report: SyncReport = { pushed: 0, pulled: 0, rejected: 0 };
+  const report: SyncReport = { pushed: 0, pulled: 0, rejected: 0, photosUp: 0, photosDown: 0 };
+  await pushPhotos(db, remote, userId, report);
   for (const table of SYNCED_TABLES) await pushTable(db, remote, table, userId, report);
   for (const table of SYNCED_TABLES) await pullTable(db, remote, table, report);
+  await pullPhotos(db, remote, userId, report);
   return report;
 }
 
