@@ -26,6 +26,9 @@ export function fragrance(over: Partial<Fragrance> = {}): Fragrance {
     wishlist: false,
     personal_notes: '',
     release_year: null,
+    photo_id: null,
+    photo_credit: null,
+    photo_source: null,
     ...over,
   };
 }

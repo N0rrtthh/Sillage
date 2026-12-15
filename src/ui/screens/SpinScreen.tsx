@@ -9,6 +9,7 @@ import { indexSuggestions, type ScoreContext } from '../../domain/recommend';
 import { DEFAULT_ROULETTE, rouletteOdds, spin, type Odds, type RouletteOptions } from '../../domain/roulette';
 import { FORMATS, OCCASIONS, SEASONS, type Occasion } from '../../domain/types';
 import { Bottle } from '../components/Bottle';
+import { FragranceArt } from '../components/FragranceArt';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toast';
 import { startOfLocalDay, useLibrary, usePref, useSeason, useToday } from '../library';
@@ -180,7 +181,7 @@ export function SpinScreen() {
             {r && result ? (
               <article className="section-card" style={{ marginTop: 16 }}>
                 <div className="detail-head" style={{ gridTemplateColumns: '72px minmax(0,1fr)' }}>
-                  <Bottle family={r.fragrance.family} concentration={r.fragrance.concentration} size={72} />
+                  <FragranceArt fragrance={r.fragrance} size={72} />
                   <div>
                     <p className="muted small">
                       1 in {Math.max(1, Math.round(1 / result.probability))} chance ·{' '}

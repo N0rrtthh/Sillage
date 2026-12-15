@@ -15,7 +15,8 @@ import {
 } from '../../domain/labels';
 import { isOpen } from '../../domain/status';
 import type { Fragrance, Holding, Relation, Wear } from '../../domain/types';
-import { Bottle } from '../components/Bottle';
+import { FragranceArt } from '../components/FragranceArt';
+import { PhotoSheet } from '../components/PhotoSheet';
 import { CloseHoldingSheet, HoldingSheet, RelationSheet, WearSheet } from '../components/EditSheets';
 import { Stars } from '../components/Fields';
 import { Icon } from '../components/Icon';
@@ -44,6 +45,7 @@ export function FragranceDetailScreen() {
   const [relating, setRelating] = useState(false);
   const [wearSheet, setWearSheet] = useState<{ open: boolean; wear: Wear | null }>({ open: false, wear: null });
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [photoSheet, setPhotoSheet] = useState(false);
 
   if (!lib) return <div className="loading">Loading…</div>;
   const f = lib.byId.get(id);
@@ -106,7 +108,31 @@ export function FragranceDetailScreen() {
         <Icon name="back" /> Shelf
       </Link>
       <header className="detail-head">
-        <Bottle family={f.family} concentration={f.concentration} size={140} label={`${f.name} bottle`} />
+        <div>
+          <button
+            type="button"
+            className="photo-button"
+            onClick={() => setPhotoSheet(true)}
+            aria-label={f.photo_id ? 'Change photo' : 'Add a photo'}
+          >
+            <FragranceArt fragrance={f} size={140} label={`${f.name} bottle`} />
+            <span>
+              <Icon name="image" /> {f.photo_id ? 'Change photo' : 'Add a photo'}
+            </span>
+          </button>
+          {f.photo_credit ? (
+            <p className="photo-credit">
+              Photo:{' '}
+              {f.photo_source ? (
+                <a href={f.photo_source} target="_blank" rel="noopener noreferrer">
+                  {f.photo_credit}
+                </a>
+              ) : (
+                f.photo_credit
+              )}
+            </p>
+          ) : null}
+        </div>
         <div>
           <div className="row" style={{ marginBottom: 8 }}>
             <span className={status === 'collection' ? 'pill' : 'pill gold'}>{STATUS_LABEL[status]}</span>
@@ -323,6 +349,7 @@ export function FragranceDetailScreen() {
         )}
       </section>
 
+      <PhotoSheet open={photoSheet} fragrance={f} onClose={() => setPhotoSheet(false)} />
       <HoldingSheet
         open={holdingSheet.open}
         holding={holdingSheet.holding}
@@ -421,7 +448,7 @@ function RelationRow({ r, self, other, onRemove }: { r: Relation; self: Fragranc
   const text = l.symmetric || r.from_id === self.id ? l.forward : l.inverse;
   return (
     <li className="item" style={{ gridTemplateColumns: '44px minmax(0,1fr) auto' }}>
-      <Bottle family={other.family} concentration={other.concentration} size={34} />
+      <FragranceArt fragrance={other} size={34} />
       <Link to={`/f/${other.id}`} style={{ color: 'inherit', textDecoration: 'none' }}>
         <span className="meta" style={{ display: 'block' }}>
           {text}

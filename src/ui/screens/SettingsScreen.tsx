@@ -9,7 +9,9 @@ import { syncManager, useSession, useSyncState } from '../../auth/session';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { errorText, useToast } from '../components/Toast';
-import { useLibrary, useSeason, useToday } from '../library';
+import { useLibrary, usePref, useSeason, useToday } from '../library';
+import { findMissingPhotos, type AutofillProgress } from '../../photos/autofill';
+import { isNative, saveTextFile } from '../../platform';
 
 function when(iso: string | null): string {
   if (!iso) return 'never';
@@ -29,6 +31,7 @@ export function SettingsScreen() {
       </div>
       <AccountSection />
       <PreferencesSection />
+      <LookupSection />
       <DataSection />
       <p className="muted small" style={{ marginTop: 28 }}>
         Sillage {import.meta.env.VITE_APP_VERSION ?? ''} · Your data lives on this device
@@ -216,7 +219,11 @@ function SignInSection() {
         setInfo('Sign-in link sent. Open it on this device.');
       } else {
         await session.sendReset(email.trim());
-        setInfo('If that email has an account, a reset link is on its way.');
+        setInfo(
+          isNative
+            ? 'If that email has an account, a reset link is on its way. Choose a new password from the link, then sign in here.'
+            : 'If that email has an account, a reset link is on its way.',
+        );
       }
     } catch (err) {
       setError(errorText(err));
@@ -234,7 +241,8 @@ function SignInSection() {
         {pending > 0 ? ` The ${pending} fragrance${pending === 1 ? '' : 's'} on this device will be added to your account.` : ''}
       </p>
       <div className="segmented" role="group" aria-label="Account action" style={{ marginTop: 14 }}>
-        {(['signin', 'signup', 'link'] as const).map((m) => (
+        {/* in the app an emailed link would sign in the browser, not the app */}
+        {(isNative ? (['signin', 'signup'] as const) : (['signin', 'signup', 'link'] as const)).map((m) => (
           <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
             {titles[m]}
           </button>
@@ -364,6 +372,116 @@ function PreferencesSection() {
   );
 }
 
+// --------------------------------------------------------------------- lookup
+
+function LookupSection() {
+  const toast = useToast();
+  const lib = useLibrary();
+  const [key, setKey] = usePref<string>('fragellaKey', '');
+  const [draft, setDraft] = useState('');
+  const [reveal, setReveal] = useState(false);
+  const [run, setRun] = useState<{ ctl: AbortController; progress: AutofillProgress } | null>(null);
+  const missing = lib ? lib.fragrances.filter((f) => !f.photo_id).length : 0;
+
+  const saveKey = async (e: FormEvent) => {
+    e.preventDefault();
+    const k = draft.trim();
+    if (!/^[\w.-]{8,200}$/.test(k)) return toast.show('That doesn’t look like an API key.', { tone: 'error' });
+    await setKey(k);
+    setDraft('');
+    toast.show('Fragella key saved on this device');
+  };
+
+  const findAll = async () => {
+    if (!lib) return;
+    const ctl = new AbortController();
+    setRun({ ctl, progress: { done: 0, total: missing, found: 0, current: null } });
+    try {
+      const r = await findMissingPhotos(repo, lib.fragrances, {
+        fragellaKey: key,
+        signal: ctl.signal,
+        onProgress: (progress) => setRun({ ctl, progress }),
+      });
+      toast.show(r.found ? `Found ${r.found} of ${r.total} photos` : 'No confident matches found. Add photos from each fragrance’s page.');
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') toast.show('Stopped looking for photos');
+      else toast.error(e);
+    } finally {
+      setRun(null);
+    }
+  };
+
+  return (
+    <section className="section-card" aria-labelledby="lookup-h" id="lookup">
+      <h2 id="lookup-h">Fragrance lookup</h2>
+      <p className="muted" style={{ marginTop: 6 }}>
+        When you add a fragrance, Sillage suggests names as you type and fetches a photo, using Open Beauty Facts (free, mostly mainstream
+        bottles). For niche houses and full note pyramids, add a{' '}
+        <a href="https://api.fragella.com" target="_blank" rel="noopener noreferrer">
+          Fragella
+        </a>{' '}
+        API key. It stays on this device and is only sent to Fragella.
+      </p>
+      {key ? (
+        <div className="row" style={{ marginTop: 12 }}>
+          <span className="pill">Fragella key saved</span>
+          <code className="muted">{reveal ? key : `${key.slice(0, 4)}…${key.slice(-4)}`}</code>
+          <button type="button" className="btn small quiet" onClick={() => setReveal((r) => !r)}>
+            {reveal ? 'Hide' : 'Show'}
+          </button>
+          <button type="button" className="btn small danger" onClick={() => void setKey('').then(() => toast.show('Key removed'))}>
+            Remove key
+          </button>
+        </div>
+      ) : (
+        <form className="field" onSubmit={(e) => void saveKey(e)} style={{ marginTop: 12 }}>
+          <label htmlFor="fragella-key" className="label">
+            Fragella API key <span className="hint">optional</span>
+          </label>
+          <div className="row nowrap">
+            <input
+              id="fragella-key"
+              className="input"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+            <button type="submit" className="btn" disabled={!draft.trim()}>
+              Save
+            </button>
+          </div>
+        </form>
+      )}
+      <div style={{ marginTop: 16 }}>
+        {run ? (
+          <div className="row" role="status">
+            <span>
+              Looking for photos… {run.progress.done} of {run.progress.total}
+              {run.progress.current ? ` (${run.progress.current})` : ''}, {run.progress.found} found
+            </span>
+            <button type="button" className="btn small" onClick={() => run.ctl.abort()}>
+              Stop
+            </button>
+          </div>
+        ) : (
+          <>
+            <button type="button" className="btn" onClick={() => void findAll()} disabled={missing === 0}>
+              <Icon name="wand" /> Find photos for my shelf
+            </button>
+            <p className="hint" style={{ marginTop: 6 }}>
+              {missing === 0
+                ? 'Every fragrance has a photo.'
+                : `${missing} without a photo. Only clear matches are used; about one search every 7 seconds, as Open Beauty Facts asks.`}
+            </p>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
 // --------------------------------------------------------------------- data
 
 function DataSection() {
@@ -375,15 +493,8 @@ function DataSection() {
   const exportData = async () => {
     try {
       const data = await repo.exportAll();
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `sillage-backup-${localDate()}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const saved = await saveTextFile(`sillage-backup-${localDate()}.json`, JSON.stringify(data, null, 2), 'application/json');
+      if (!saved) return;
       toast.show(`Exported ${data.fragrances.length} fragrances and ${data.wears.length} wears`);
     } catch (e) {
       toast.error(e);
@@ -392,7 +503,7 @@ function DataSection() {
 
   const importData = async (file: File) => {
     try {
-      if (file.size > 20 * 1024 * 1024) throw new Error('That file is too large to be a Sillage backup.');
+      if (file.size > 200 * 1024 * 1024) throw new Error('That file is too large to be a Sillage backup.');
       let json: unknown;
       try {
         json = JSON.parse(await file.text());
@@ -400,7 +511,9 @@ function DataSection() {
         throw new Error('That file isn’t valid JSON.');
       }
       const r = await repo.importFile(json);
-      toast.show(`Imported ${r.fragrances} fragrances, ${r.holdings} ownership entries, ${r.wears} wears and ${r.relations} links`);
+      toast.show(
+        `Imported ${r.fragrances} fragrances, ${r.holdings} ownership entries, ${r.wears} wears, ${r.relations} links and ${r.photos} photos`,
+      );
     } catch (e) {
       const msg = errorText(e);
       toast.show(

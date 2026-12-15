@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { pickFragrance, repo } from '../../db/repo';
 import { localDate } from '../../domain/dates';
@@ -16,12 +16,18 @@ import {
   type HoldingFormat,
   type Occasion,
   type Season,
+  type Fragrance,
+  type PhotoType,
 } from '../../domain/types';
 import { fieldErrors, fragranceInput, holdingInput, type FieldErrors } from '../../domain/validation';
 import { ChipGroup, Field, NotesInput, parseOptionalNumber, Stars } from '../components/Fields';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toast';
 import { useLibrary } from '../library';
+import { NameSuggest } from '../components/NameSuggest';
+import type { CatalogItem } from '../../photos/catalog';
+import { fetchImage } from '../../photos/fetch';
+import { autoProcess } from '../../photos/image';
 
 interface Draft {
   name: string;
@@ -88,6 +94,7 @@ export function FragranceFormScreen() {
       existingId={id ?? null}
       initial={existing ? toDraft(pickFragrance(existing)) : emptyDraft}
       houses={[...new Set(lib.fragrances.map((f) => f.house))].sort()}
+      shelf={lib.fragrances}
     />
   );
 }
@@ -96,7 +103,22 @@ function toDraft(f: ReturnType<typeof pickFragrance>): Draft {
   return { ...f, family: f.family ?? '', release_year: f.release_year === null ? '' : String(f.release_year) };
 }
 
-function FragranceForm({ existingId, initial, houses }: { existingId: string | null; initial: Draft; houses: string[] }) {
+type FoundPhoto =
+  | { state: 'loading'; credit: string }
+  | { state: 'ready'; url: string; bytes: ArrayBuffer; type: PhotoType; cutOut: boolean; credit: string; source: string | null }
+  | { state: 'failed'; credit: string; message: string };
+
+function FragranceForm({
+  existingId,
+  initial,
+  houses,
+  shelf,
+}: {
+  existingId: string | null;
+  initial: Draft;
+  houses: string[];
+  shelf: readonly Fragrance[];
+}) {
   const [d, setD] = useState<Draft>(initial);
   const [h, setH] = useState<HoldingDraft>({
     own: true,
@@ -114,6 +136,43 @@ function FragranceForm({ existingId, initial, houses }: { existingId: string | n
   const toast = useToast();
   const isNew = existingId === null;
   const up = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
+  const [photo, setPhoto] = useState<FoundPhoto | null>(null);
+  const photoTry = useRef(0);
+  useEffect(() => () => (photo?.state === 'ready' ? URL.revokeObjectURL(photo.url) : undefined), [photo]);
+
+  /** A suggestion was picked: fill in what it knows, and fetch its photo in the background. */
+  const fill = (it: CatalogItem) => {
+    setD((x) => ({
+      ...x,
+      name: it.name,
+      house: it.house || x.house,
+      concentration: it.concentration ?? x.concentration,
+      family: x.family || it.family || '',
+      release_year: x.release_year || (it.release_year ? String(it.release_year) : ''),
+      notes_top: x.notes_top.length ? x.notes_top : it.notes_top,
+      notes_heart: x.notes_heart.length ? x.notes_heart : it.notes_heart,
+      notes_base: x.notes_base.length ? x.notes_base : it.notes_base,
+      seasons: x.seasons.length ? x.seasons : it.seasons,
+      occasions: x.occasions.length ? x.occasions : it.occasions,
+    }));
+    const attempt = ++photoTry.current;
+    if (!it.image) {
+      setPhoto(null);
+      return;
+    }
+    setPhoto({ state: 'loading', credit: it.credit });
+    fetchImage(it.image)
+      .then(autoProcess)
+      .then((r) => {
+        if (attempt !== photoTry.current) return;
+        const url = URL.createObjectURL(new Blob([r.bytes], { type: r.type }));
+        setPhoto({ state: 'ready', url, bytes: r.bytes, type: r.type, cutOut: r.cutOut, credit: it.credit, source: it.source });
+      })
+      .catch((e: unknown) => {
+        if (attempt !== photoTry.current) return;
+        setPhoto({ state: 'failed', credit: it.credit, message: e instanceof Error ? e.message : String(e) });
+      });
+  };
   const uh = <K extends keyof HoldingDraft>(k: K, v: HoldingDraft[K]) => setH((x) => ({ ...x, [k]: v }));
 
   const submit = async (e: FormEvent) => {
@@ -154,6 +213,9 @@ function FragranceForm({ existingId, initial, houses }: { existingId: string | n
     try {
       if (isNew) {
         const newId = await repo.createFragrance(parsed.data, holding ?? undefined);
+        if (photo?.state === 'ready') {
+          await repo.setPhoto(newId, photo.bytes, photo.type, photo.credit, photo.source).catch((err: unknown) => toast.error(err));
+        }
         toast.show(`Added ${parsed.data.name}`);
         nav(`/f/${newId}`, { replace: true });
       } else {
@@ -179,18 +241,48 @@ function FragranceForm({ existingId, initial, houses }: { existingId: string | n
       <div className="section-card">
         <div className="form-grid two">
           <Field label="Name" error={errors.name}>
-            {(p) => (
-              <input
-                {...p}
-                className="input"
-                value={d.name}
-                onChange={(e) => up('name', e.target.value)}
-                autoComplete="off"
-                maxLength={120}
-                placeholder="e.g. Terre d’Hermès"
-              />
-            )}
+            {(p) =>
+              isNew ? (
+                <NameSuggest value={d.name} onChange={(v) => up('name', v)} onPick={fill} shelf={shelf} inputProps={p} />
+              ) : (
+                <input
+                  {...p}
+                  className="input"
+                  value={d.name}
+                  onChange={(e) => up('name', e.target.value)}
+                  autoComplete="off"
+                  maxLength={120}
+                  placeholder="e.g. Terre d’Hermès"
+                />
+              )
+            }
           </Field>
+          {isNew && photo ? (
+            <div className="found-photo" role="status">
+              {photo.state === 'ready' ? (
+                <img className="checker" src={photo.url} alt="" width={56} height={78} />
+              ) : (
+                <span className="thumb-gap" />
+              )}
+              <span>
+                <span className="name">
+                  {photo.state === 'loading' ? 'Fetching a photo…' : photo.state === 'ready' ? 'Photo found' : 'No photo this time'}
+                </span>
+                <span className="meta">
+                  {photo.state === 'ready'
+                    ? `${photo.cutOut ? 'Background removed. ' : ''}From ${photo.credit}. You can change it after saving.`
+                    : photo.state === 'failed'
+                      ? `${photo.message} You can add one after saving.`
+                      : photo.credit}
+                </span>
+              </span>
+              {photo.state !== 'loading' ? (
+                <button type="button" className="btn small quiet" onClick={() => setPhoto(null)}>
+                  {photo.state === 'ready' ? 'Don’t use' : 'Dismiss'}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           <Field label="House" error={errors.house}>
             {(p) => (
               <>

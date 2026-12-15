@@ -67,6 +67,32 @@ export interface Fragrance extends SyncMeta {
   wishlist: boolean;
   personal_notes: string;
   release_year: number | null;
+  /** The current photo (a row in the local `photos` table and, when syncing, a file in Storage). */
+  photo_id: string | null;
+  /** Attribution for a photo that came from a catalogue, e.g. "Open Beauty Facts contributors, CC BY-SA 3.0". */
+  photo_credit: string | null;
+  /** Where that photo came from (https), for the credit link. */
+  photo_source: string | null;
+}
+
+export const PHOTO_TYPES = ['image/webp', 'image/png', 'image/jpeg'] as const;
+export type PhotoType = (typeof PHOTO_TYPES)[number];
+/** Largest photo the app stores or uploads; processed photos are far smaller. */
+export const PHOTO_MAX_BYTES = 3 * 1024 * 1024;
+
+/**
+ * A photo's bytes. Each new photo gets a new id and is never edited, so devices can't
+ * conflict over one; the fragrance row just points at the current id.
+ */
+export interface Photo {
+  id: string;
+  fragrance_id: string;
+  /** Encoded image (WebP or PNG with transparency, or JPEG). Stored as bytes, not a Blob, for portability. */
+  bytes: ArrayBuffer;
+  type: PhotoType;
+  /** 1 once the file is in cloud storage (or came from there). */
+  uploaded: 0 | 1;
+  created_at: string;
 }
 
 export interface Holding extends SyncMeta {

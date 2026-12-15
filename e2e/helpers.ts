@@ -84,7 +84,7 @@ export function backup(seeds: Seed[]) {
 }
 
 export async function importBackup(page: Page, data: unknown) {
-  await page.goto('/settings');
+  await page.goto('./settings');
   await page
     .locator('#import-file')
     .setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });

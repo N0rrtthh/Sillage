@@ -12,7 +12,7 @@ test.afterEach(() => {
 const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click();
 
 test('adds a fragrance with a bottle, and it survives a reload', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   await page.getByRole('link', { name: 'Add a fragrance' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Bleu de Test');
   await page.getByLabel('House', { exact: true }).fill('Maison Démo');
@@ -38,7 +38,7 @@ test('adds a fragrance with a bottle, and it survives a reload', async ({ page }
 });
 
 test('validates the form and focuses the first problem', async ({ page }) => {
-  await page.goto('/shelf/new');
+  await page.goto('./shelf/new');
   await page.getByRole('button', { name: 'Add to shelf' }).click();
   await expect(page.getByText('Name is required')).toBeVisible();
   await expect(page.getByText('House is required')).toBeVisible();
@@ -231,7 +231,7 @@ test('exports a backup that imports back', async ({ page }) => {
 });
 
 test('works offline after the first visit', async ({ page, context }) => {
-  await page.goto('/');
+  await page.goto('./');
   await page.evaluate(async () => {
     const reg = await navigator.serviceWorker.ready;
     return reg.active?.state;
@@ -240,7 +240,7 @@ test('works offline after the first visit', async ({ page, context }) => {
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await page.goto('/shelf/new'); // deep link served from cache
+  await page.goto('./shelf/new'); // deep link served from cache
   await page.getByLabel('Name', { exact: true }).fill('Offline Oud');
   await page.getByLabel('House', { exact: true }).fill('Nowhere');
   await page.getByRole('button', { name: 'Add to shelf' }).click();
@@ -250,12 +250,12 @@ test('works offline after the first visit', async ({ page, context }) => {
 
 test('no screen scrolls sideways', async ({ page }) => {
   await importBackup(page, backup(COLLECTION));
-  for (const path of ['/', '/shelf', '/spin', '/journal', '/settings', '/shelf/new']) {
+  for (const path of ['./', './shelf', './spin', './journal', './settings', './shelf/new']) {
     await page.goto(path);
     await expect(page.locator('main h1').first()).toBeVisible();
     await expectNoHorizontalScroll(page);
   }
-  await page.goto('/shelf');
+  await page.goto('./shelf');
   await page.locator('.list a').first().click();
   await expect(page.locator('main h1')).toBeVisible();
   await expectNoHorizontalScroll(page);
@@ -267,7 +267,7 @@ test('the remaining controls: wishlist, rating, reopen and edit ownership, hemis
   await importBackup(page, backup(COLLECTION));
 
   // wishlist toggle on a fragrance you don't own
-  await page.goto('/shelf?status=wishlist');
+  await page.goto('./shelf?status=wishlist');
   await page.getByRole('link', { name: /Wishful Vetiver/ }).click();
   await page.getByRole('button', { name: 'Remove from wishlist' }).click();
   await expect(page.getByText('Not owned')).toBeVisible();
@@ -280,7 +280,7 @@ test('the remaining controls: wishlist, rating, reopen and edit ownership, hemis
   await expect(page.getByRole('radio', { name: '2 stars' })).toHaveAttribute('aria-checked', 'true');
 
   // close, reopen and edit an ownership entry
-  await page.goto('/shelf');
+  await page.goto('./shelf');
   await page.getByRole('link', { name: /Shalimar/ }).click();
   await page.getByRole('button', { name: 'Finished, sold…' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
@@ -293,30 +293,30 @@ test('the remaining controls: wishlist, rating, reopen and edit ownership, hemis
   await expect(page.locator('.timeline').getByText(/Paris boutique/)).toBeVisible();
 
   // hemisphere flips the season everywhere
-  await page.goto('/settings');
+  await page.goto('./settings');
   const month = new Date().getMonth() + 1;
   const north = month >= 3 && month <= 5 ? 'Spring' : month >= 6 && month <= 8 ? 'Summer' : month >= 9 && month <= 11 ? 'Autumn' : 'Winter';
   const south = { Spring: 'Autumn', Summer: 'Winter', Autumn: 'Spring', Winter: 'Summer' }[north];
   await page.getByRole('button', { name: 'Southern' }).click();
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.locator('.dateline')).toContainText(south!);
-  await page.goto('/settings');
+  await page.goto('./settings');
   await page.getByRole('button', { name: 'Northern' }).click();
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.locator('.dateline')).toContainText(north);
 
   // occasion choice is remembered and shared with roulette
   await page.getByRole('button', { name: 'Evening' }).click();
   await expect(page.getByRole('button', { name: 'Evening' })).toHaveAttribute('aria-pressed', 'true');
-  await page.goto('/spin');
+  await page.goto('./spin');
   await expect(page.getByRole('button', { name: 'Evening' })).toHaveAttribute('aria-pressed', 'true');
 
   // erase this device
-  await page.goto('/settings');
+  await page.goto('./settings');
   await page.getByRole('button', { name: 'Erase this device' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Erase' }).click();
   await expect(page.getByText('This device is now empty')).toBeVisible();
-  await page.goto('/shelf');
+  await page.goto('./shelf');
   await expect(page.getByRole('heading', { name: 'No fragrances yet' })).toBeVisible();
 
   // a local-only build never downloads the cloud client

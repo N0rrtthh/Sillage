@@ -4,6 +4,7 @@ import { repo } from '../db/repo';
 import { getMeta } from '../db/db';
 import { cloudConfigured } from '../sync/config';
 import { SyncManager, type SyncState } from '../sync/manager';
+import { authRedirectUrl } from '../platform';
 
 export const syncManager = new SyncManager(repo, cloudConfigured);
 
@@ -41,8 +42,6 @@ function friendly(e: { message: string; status?: number; code?: string }): Error
   if (/email not confirmed/i.test(e.message)) return new Error('Confirm your email first; check your inbox for the link.');
   return new Error(e.message);
 }
-
-const redirectTo = () => `${window.location.origin}/settings`;
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null | undefined>(cloudConfigured ? undefined : null);
@@ -101,16 +100,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (error) throw friendly(error);
       },
       async signUp(email, password) {
-        const { data, error } = await (await need()).auth.signUp({ email, password, options: { emailRedirectTo: redirectTo() } });
+        const { data, error } = await (await need()).auth.signUp({ email, password, options: { emailRedirectTo: authRedirectUrl() } });
         if (error) throw friendly(error);
         return { needsConfirmation: !data.session };
       },
       async sendLink(email) {
-        const { error } = await (await need()).auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo() } });
+        const { error } = await (await need()).auth.signInWithOtp({ email, options: { emailRedirectTo: authRedirectUrl() } });
         if (error) throw friendly(error);
       },
       async sendReset(email) {
-        const { error } = await (await need()).auth.resetPasswordForEmail(email, { redirectTo: redirectTo() });
+        const { error } = await (await need()).auth.resetPasswordForEmail(email, { redirectTo: authRedirectUrl() });
         if (error) throw friendly(error);
       },
       async setPassword(password) {

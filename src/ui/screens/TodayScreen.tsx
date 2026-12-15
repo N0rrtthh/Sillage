@@ -17,6 +17,7 @@ import {
 } from '../../domain/recommend';
 import { OCCASIONS, type Occasion } from '../../domain/types';
 import { Bottle } from '../components/Bottle';
+import { FragranceArt } from '../components/FragranceArt';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toast';
 import { startOfLocalDay, useLibrary, usePref, useSeason, useToday } from '../library';
@@ -155,7 +156,7 @@ export function TodayScreen() {
           >
             <div className="glow" />
             <div className="bottle-wrap">
-              <Bottle family={hero.fragrance.family} concentration={hero.fragrance.concentration} size={240} />
+              <FragranceArt fragrance={hero.fragrance} size={240} />
             </div>
             <div>
               <p className="kicker">{hero.daysSinceWorn === null ? 'Never worn' : `Last worn ${relativeDays(hero.lastWorn!, today)}`}</p>
@@ -193,7 +194,7 @@ export function TodayScreen() {
               {alts.map((s) => (
                 <article className="alt" key={s.fragrance.id}>
                   <Link to={`/f/${s.fragrance.id}`} className="top" style={{ color: 'inherit', textDecoration: 'none' }}>
-                    <Bottle family={s.fragrance.family} concentration={s.fragrance.concentration} size={40} />
+                    <FragranceArt fragrance={s.fragrance} size={40} />
                     <span>
                       <span className="name" style={{ display: 'block' }}>
                         {s.fragrance.name}
@@ -248,7 +249,7 @@ export function TodayScreen() {
             {dust.map(({ fragrance: f, daysSinceWorn }) => (
               <li key={f.id}>
                 <Link className="item" to={`/f/${f.id}`}>
-                  <Bottle family={f.family} concentration={f.concentration} size={34} />
+                  <FragranceArt fragrance={f} size={34} />
                   <span>
                     <span className="title" style={{ display: 'block' }}>
                       {f.name}
@@ -277,7 +278,7 @@ export function TodayScreen() {
             {matches.map((m) => (
               <li key={m.fragrance.id}>
                 <Link className="item" to={`/f/${m.fragrance.id}`}>
-                  <Bottle family={m.fragrance.family} concentration={m.fragrance.concentration} size={34} />
+                  <FragranceArt fragrance={m.fragrance} size={34} />
                   <span>
                     <span className="title" style={{ display: 'block' }}>
                       {m.fragrance.name}

@@ -5,6 +5,7 @@ import { CONCENTRATION_LABEL, CONCENTRATION_SHORT, FAMILY_LABEL, SEASON_LABEL, S
 import { applyFilter, buildShelfRows, DEFAULT_FILTER, type ShelfFilter, type SortKey } from '../../domain/search';
 import { CONCENTRATIONS, FAMILIES, SEASONS, type FragranceStatus } from '../../domain/types';
 import { Bottle } from '../components/Bottle';
+import { FragranceArt } from '../components/FragranceArt';
 import { Icon } from '../components/Icon';
 import { Stars } from '../components/Fields';
 import { useLibrary, useToday } from '../library';
@@ -202,7 +203,7 @@ export function ShelfScreen() {
             {shown.map((r) => (
               <li key={r.fragrance.id}>
                 <Link className="item" to={`/f/${r.fragrance.id}`}>
-                  <Bottle family={r.fragrance.family} concentration={r.fragrance.concentration} size={34} />
+                  <FragranceArt fragrance={r.fragrance} size={34} />
                   <span>
                     <span className="title" style={{ display: 'block' }}>
                       {r.fragrance.name}

@@ -4,6 +4,7 @@ import { dayOfMonth, daysBetween, formatMonth, weekdayOf } from '../../domain/da
 import { CONCENTRATION_SHORT, OCCASION_LABEL } from '../../domain/labels';
 import type { Wear } from '../../domain/types';
 import { Bottle } from '../components/Bottle';
+import { FragranceArt } from '../components/FragranceArt';
 import { WearSheet } from '../components/EditSheets';
 import { Stars } from '../components/Fields';
 import { Icon } from '../components/Icon';
@@ -122,7 +123,7 @@ export function JournalScreen() {
                       <b>{dayOfMonth(w.worn_on)}</b>
                       <span>{weekdayOf(w.worn_on).slice(0, 3)}</span>
                     </span>
-                    <Bottle family={f.family} concentration={f.concentration} size={30} />
+                    <FragranceArt fragrance={f} size={30} />
                     <span>
                       <span className="title" style={{ display: 'block' }}>
                         {f.name}

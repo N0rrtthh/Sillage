@@ -1,6 +1,17 @@
 import { z } from 'zod';
 import { addDays, isIsoDate, localDate } from './dates';
-import { ACQUIRED_HOW, CONCENTRATIONS, FAMILIES, FORMATS, OCCASIONS, RELATION_KINDS, RELEASED_HOW, SEASONS } from './types';
+import {
+  ACQUIRED_HOW,
+  CONCENTRATIONS,
+  FAMILIES,
+  FORMATS,
+  OCCASIONS,
+  PHOTO_MAX_BYTES,
+  PHOTO_TYPES,
+  RELATION_KINDS,
+  RELEASED_HOW,
+  SEASONS,
+} from './types';
 
 const isoDate = z.string().refine(isIsoDate, 'Use a real date');
 const noteList = z
@@ -122,6 +133,22 @@ export const exportFile = z.object({
   ),
   wears: z.array(z.object({ ...meta, ...wearInput.shape })),
   relations: z.array(z.object({ ...meta, from_id: z.uuid(), to_id: z.uuid(), kind: z.enum(RELATION_KINDS), note: z.string().max(500) })),
+  // added after the first release; older backups have no photos
+  photos: z
+    .array(
+      z.object({
+        fragrance_id: z.uuid(),
+        type: z.enum(PHOTO_TYPES),
+        data: z.base64().max(Math.ceil((PHOTO_MAX_BYTES * 4) / 3) + 4),
+        credit: z.string().max(300).nullable(),
+        source: z
+          .string()
+          .max(1000)
+          .regex(/^https:\/\/\S+$/)
+          .nullable(),
+      }),
+    )
+    .optional(),
 });
 export type ExportFile = z.output<typeof exportFile>;
 
