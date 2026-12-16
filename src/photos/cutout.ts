@@ -32,8 +32,8 @@ export interface Cutout {
   alpha: Uint8ClampedArray;
   /** Share of the image removed, 0–1. */
   removed: number;
-  /** The backdrop colour found on the border. */
-  background: readonly [number, number, number];
+  /** The backdrop colour, taken back out of soft edges; null when there was no single backdrop. */
+  background: readonly [number, number, number] | null;
   /** How much of the border was that colour, 0–1. Low means there was no plain backdrop. */
   borderAgreement: number;
   /** Box around what's kept, or null if nothing is. */
@@ -225,11 +225,12 @@ export function cutout(img: Pixels, opts: CutoutOptions): Cutout {
  */
 export function applyCutout(img: Pixels, cut: Cutout): Uint8ClampedArray {
   const out = new Uint8ClampedArray(img.data);
+  for (let p = 0; p < img.width * img.height; p++) out[p * 4 + 3] = Math.min(cut.alpha[p]!, img.data[p * 4 + 3]!);
+  if (!cut.background) return out;
   const [br, bgc, bb] = cut.background;
   for (let p = 0; p < img.width * img.height; p++) {
     const a = cut.alpha[p]!;
     const i = p * 4;
-    out[i + 3] = a;
     if (a === 0 || a === 255 || a === img.data[i + 3]) continue;
     const f = a / 255;
     out[i] = (img.data[i]! - (1 - f) * br) / f;
@@ -237,4 +238,31 @@ export function applyCutout(img: Pixels, cut: Cutout): Uint8ClampedArray {
     out[i + 2] = (img.data[i + 2]! - (1 - f) * bb) / f;
   }
   return out;
+}
+
+/** Wraps a ready-made alpha mask (from the smart remover) as a Cutout. */
+export function cutFromAlpha(img: Pixels, alpha: Uint8ClampedArray, background: Cutout['background'] = null): Cutout {
+  const { width: w, height: h } = img;
+  let removed = 0;
+  let minX = w;
+  let minY = h;
+  let maxX = -1;
+  let maxY = -1;
+  for (let p = 0; p < w * h; p++) {
+    if (alpha[p]! < 128) removed++;
+    if (alpha[p]! <= 16) continue;
+    const x = p % w;
+    const y = (p - x) / w;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  return {
+    alpha,
+    removed: removed / (w * h),
+    background,
+    borderAgreement: borderColor(img).agreement,
+    bbox: maxX < 0 ? null : { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 },
+  };
 }

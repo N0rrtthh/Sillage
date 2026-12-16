@@ -9,6 +9,7 @@ import { FragranceArt } from '../components/FragranceArt';
 import { Icon } from '../components/Icon';
 import { Stars } from '../components/Fields';
 import { useLibrary, useToday } from '../library';
+import { Skeleton } from '../components/Skeleton';
 
 const STATUS_TABS: { value: ShelfFilter['status']; label: string }[] = [
   { value: 'collection', label: 'Collection' },
@@ -71,7 +72,7 @@ export function ShelfScreen() {
     return c;
   }, [rows]);
 
-  if (!lib) return <div className="loading">Opening your shelf…</div>;
+  if (!lib) return <Skeleton label="Opening your shelf…" />;
 
   const filtered = filter.family !== 'any' || filter.season !== 'any' || filter.concentration !== 'any' || filter.query !== '';
 

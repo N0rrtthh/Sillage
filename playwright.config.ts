@@ -18,6 +18,8 @@ export default defineConfig({
     baseURL: origin + base,
     channel: 'chrome',
     trace: 'retain-on-failure',
+    // animations off for the functional suite; e2e/motion.spec.ts turns them back on
+    reducedMotion: 'reduce',
     screenshot: 'only-on-failure',
   },
   projects: [

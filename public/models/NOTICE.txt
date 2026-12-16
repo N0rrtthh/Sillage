@@ -1,0 +1,4 @@
+u2netp.onnx: the small U²-Net model ("U2-NetP") for salient object segmentation.
+Model and weights: Xuebin Qin et al., https://github.com/xuebinqin/U-2-Net, Apache License 2.0.
+ONNX export: rembg, https://github.com/danielgatis/rembg (MIT License), release v0.0.0.
+Sillage runs it on the device to cut a bottle out of a busy photo; nothing is uploaded.

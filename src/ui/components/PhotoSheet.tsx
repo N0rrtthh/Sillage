@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { repo } from '../../db/repo';
-import type { Fragrance } from '../../domain/types';
+import type { Fragrance, PhotoType } from '../../domain/types';
 import { DEFAULT_TOLERANCE, type Pixels } from '../../photos/cutout';
 import { suggest, type CatalogItem } from '../../photos/catalog';
 import { fetchImage } from '../../photos/fetch';
-import { decode, encode, prepare, render, type Prepared } from '../../photos/image';
-import { usePref } from '../library';
+import { chooseMethod, decode, encode, KEEP_BRUSH, prepare, render, type CutMethod, type Prepared } from '../../photos/image';
+import { segment } from '../../photos/segment';
 import { Icon } from './Icon';
 import { Sheet } from './Sheet';
 import { errorText, useToast } from './Toast';
+import { perfumeDbSource } from '../../photos/perfumeDb';
 
 interface Source {
   pixels: Pixels;
@@ -16,31 +17,95 @@ interface Source {
   source: string | null;
 }
 
+export interface PhotoResult {
+  bytes: ArrayBuffer;
+  type: PhotoType;
+  credit: string | null;
+  source: string | null;
+  cutOut: boolean;
+}
+
+interface PhotoSheetProps {
+  open: boolean;
+  /** what to look up online straight away, e.g. "Sospiro Vibrato" */
+  query: string;
+  hasPhoto: boolean;
+  onSave: (p: PhotoResult) => Promise<void>;
+  onRemove: () => Promise<void>;
+  onClose: () => void;
+}
+
 /**
- * Add or change a fragrance's photo: choose one from the device, find one online, or paste a
- * link; then remove the background (adjustable, with taps for leftovers) and save.
+ * Add or change a photo: choose one from the device, find one online, or paste a link; then
+ * remove the background (adjustable, with taps for leftovers) and save. Works before the
+ * fragrance exists (the Add form keeps the result until it's saved).
  */
-export function PhotoSheet({ open, fragrance, onClose }: { open: boolean; fragrance: Fragrance; onClose: () => void }) {
+export function PhotoSheet({ open, query, hasPhoto, onSave, onRemove, onClose }: PhotoSheetProps) {
   const [src, setSrc] = useState<Source | null>(null);
   useEffect(() => {
     if (!open) setSrc(null);
   }, [open]);
   return (
-    <Sheet open={open} title={src ? 'Adjust photo' : fragrance.photo_id ? 'Change photo' : 'Add a photo'} onClose={onClose}>
+    <Sheet open={open} title={src ? 'Adjust photo' : hasPhoto ? 'Change photo' : 'Add a photo'} onClose={onClose}>
       {src ? (
-        <PhotoEditor fragrance={fragrance} source={src} onBack={() => setSrc(null)} onDone={onClose} />
+        <PhotoEditor
+          source={src}
+          onBack={() => setSrc(null)}
+          onSave={async (p) => {
+            await onSave(p);
+            onClose();
+          }}
+        />
       ) : (
-        <PhotoSource fragrance={fragrance} onPicked={setSrc} onClose={onClose} />
+        <PhotoSource
+          initialQuery={query}
+          hasPhoto={hasPhoto}
+          onPicked={setSrc}
+          onRemove={async () => {
+            await onRemove();
+            onClose();
+          }}
+        />
       )}
     </Sheet>
   );
 }
 
-function PhotoSource({ fragrance, onPicked, onClose }: { fragrance: Fragrance; onPicked: (s: Source) => void; onClose: () => void }) {
+/** The photo sheet for a saved fragrance: changes apply straight away. */
+export function FragrancePhotoSheet({ open, fragrance, onClose }: { open: boolean; fragrance: Fragrance; onClose: () => void }) {
   const toast = useToast();
-  const [fragellaKey] = usePref<string>('fragellaKey', '');
+  return (
+    <PhotoSheet
+      open={open}
+      query={`${fragrance.house} ${fragrance.name}`.trim()}
+      hasPhoto={fragrance.photo_id !== null}
+      onClose={onClose}
+      onSave={async (p) => {
+        await repo.setPhoto(fragrance.id, p.bytes, p.type, p.credit, p.source);
+        toast.show('Photo saved');
+      }}
+      onRemove={async () => {
+        await repo.removePhoto(fragrance.id);
+        toast.show('Photo removed');
+      }}
+    />
+  );
+}
+
+function PhotoSource({
+  initialQuery,
+  hasPhoto,
+  onPicked,
+  onRemove,
+}: {
+  initialQuery: string;
+  hasPhoto: boolean;
+  onPicked: (s: Source) => void;
+  onRemove: () => Promise<void>;
+}) {
+  const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState(`${fragrance.house} ${fragrance.name}`.trim());
+  const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<CatalogItem[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [loading, setLoading] = useState<string | null>(null);
@@ -51,9 +116,8 @@ function PhotoSource({ fragrance, onPicked, onClose }: { fragrance: Fragrance; o
     setSearching(true);
     setError(null);
     try {
-      const r = await suggest(q, { fragellaKey, signal });
+      const r = await suggest(q, { perfumeDb: perfumeDbSource, signal });
       setResults(r.items.filter((i) => i.image));
-      if (r.warnings.length) setError(r.warnings.join(' '));
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return;
       setResults([]);
@@ -65,7 +129,7 @@ function PhotoSource({ fragrance, onPicked, onClose }: { fragrance: Fragrance; o
 
   // look it up straight away, as a video player fetches subtitles
   useEffect(() => {
-    if (!navigator.onLine) return;
+    if (!perfumeDbSource || !navigator.onLine || query.trim().length < 3) return;
     const ctl = new AbortController();
     void search(query, ctl.signal);
     return () => ctl.abort();
@@ -88,9 +152,7 @@ function PhotoSource({ fragrance, onPicked, onClose }: { fragrance: Fragrance; o
 
   const remove = async () => {
     try {
-      await repo.removePhoto(fragrance.id);
-      toast.show('Photo removed');
-      onClose();
+      await onRemove();
     } catch (e) {
       toast.error(e);
     }
@@ -114,43 +176,46 @@ function PhotoSource({ fragrance, onPicked, onClose }: { fragrance: Fragrance; o
             if (file) void load('file', async () => file, null, null);
           }}
         />
-        {fragrance.photo_id ? (
+        {hasPhoto ? (
           <button type="button" className="btn danger" onClick={() => void remove()}>
             <Icon name="trash" /> Remove photo
           </button>
         ) : null}
       </div>
 
-      <form
-        className="field"
-        onSubmit={(e: FormEvent) => {
-          e.preventDefault();
-          void search(query);
-        }}
-      >
-        <label htmlFor="photo-q" className="label">
-          Find it online
-        </label>
-        <div className="row nowrap">
-          <input
-            id="photo-q"
-            className="input"
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            enterKeyHint="search"
-          />
-          <button type="submit" className="btn" disabled={searching}>
-            <Icon name="search" /> Search
-          </button>
-        </div>
-        <p className="hint">
-          Searches Open Beauty Facts{fragellaKey ? ' and Fragella' : ''}.{' '}
-          {fragellaKey ? '' : 'Add a Fragella key in Settings for niche houses.'}
-        </p>
-      </form>
+      {perfumeDbSource ? (
+        <form
+          className="field"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            void search(query);
+          }}
+        >
+          <label htmlFor="photo-q" className="label">
+            Find it online
+          </label>
+          <div className="row nowrap">
+            <input
+              id="photo-q"
+              className="input"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              enterKeyHint="search"
+            />
+            <button type="submit" className="btn" disabled={searching}>
+              <Icon name="search" /> Search
+            </button>
+          </div>
+          <p className="hint">Searches your perfume database. Not there? Fetch it from Fragrantica while adding a fragrance.</p>
+        </form>
+      ) : null}
 
-      {searching ? <p className="muted">Looking for photos…</p> : null}
+      {searching ? (
+        <p className="muted row">
+          <span className="spinner small" aria-hidden="true" /> Looking for photos…
+        </p>
+      ) : null}
       {results && !searching ? (
         results.length ? (
           <ul className="photo-results" aria-label="Photos found">
@@ -212,30 +277,57 @@ function PhotoSource({ fragrance, onPicked, onClose }: { fragrance: Fragrance; o
   );
 }
 
-function PhotoEditor({
-  fragrance,
-  source,
-  onBack,
-  onDone,
-}: {
-  fragrance: Fragrance;
-  source: Source;
-  onBack: () => void;
-  onDone: () => void;
-}) {
+const METHODS: { value: CutMethod; label: string }[] = [
+  { value: 'smart', label: 'Smart' },
+  { value: 'backdrop', label: 'Plain backdrop' },
+  { value: 'none', label: 'Keep background' },
+];
+
+function PhotoEditor({ source, onBack, onSave }: { source: Source; onBack: () => void; onSave: (p: PhotoResult) => Promise<void> }) {
   const toast = useToast();
-  const [removeBg, setRemoveBg] = useState(true);
+  // backdrop fill when the photo has a clean plain backdrop, the smart remover for anything else
+  const [method, setMethod] = useState<CutMethod>(() => chooseMethod(source.pixels).method);
   const [tolerance, setTolerance] = useState(DEFAULT_TOLERANCE);
-  const [seeds, setSeeds] = useState<[number, number][]>([]);
+  const [taps, setTaps] = useState<{ x: number; y: number; keep: boolean; stroke: number }[]>([]);
+  const strokes = useRef(0);
+  const [tapKeeps, setTapKeeps] = useState(false);
+  const seeds = useMemo(() => taps.filter((t) => !t.keep).map((t) => [t.x, t.y] as [number, number]), [taps]);
+  const keeps = useMemo(() => taps.filter((t) => t.keep).map((t) => [t.x, t.y] as [number, number]), [taps]);
+  const [smart, setSmart] = useState<
+    { state: 'idle' | 'working' } | { state: 'ready'; alpha: Uint8ClampedArray } | { state: 'failed'; message: string }
+  >({
+    state: 'idle',
+  });
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [saving, setSaving] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  // re-cut shortly after the slider stops moving
+  // run the smart remover once, when it's first needed ("Try again" sets it back to idle)
+  const unmounted = useRef(false);
+  useEffect(
+    () => () => {
+      unmounted.current = true;
+    },
+    [],
+  );
   useEffect(() => {
-    const t = setTimeout(() => setPrepared(prepare(source.pixels, removeBg, tolerance, seeds)), 60);
+    if (method !== 'smart' || smart.state !== 'idle') return;
+    setSmart({ state: 'working' });
+    // no cleanup here: the state change above re-runs this effect, and that mustn't drop the result
+    segment(source.pixels).then(
+      (alpha) => !unmounted.current && setSmart({ state: 'ready', alpha }),
+      (e: unknown) => !unmounted.current && setSmart({ state: 'failed', message: errorText(e) }),
+    );
+  }, [method, smart.state, source]);
+
+  // re-cut shortly after the slider stops moving
+  const smartAlpha = smart.state === 'ready' ? smart.alpha : null;
+  const waiting = method === 'smart' && !smartAlpha;
+  useEffect(() => {
+    if (waiting) return;
+    const t = setTimeout(() => setPrepared(prepare(source.pixels, { method, tolerance, seeds, keeps }, smartAlpha)), 60);
     return () => clearTimeout(t);
-  }, [source, removeBg, tolerance, seeds]);
+  }, [source, method, tolerance, seeds, keeps, smartAlpha, waiting]);
 
   // the preview shows the whole frame (uncropped) so taps line up with the image
   useEffect(() => {
@@ -247,22 +339,52 @@ function PhotoEditor({
     c.getContext('2d')?.drawImage(full, 0, 0);
   }, [prepared]);
 
-  const tap = (e: PointerEvent<HTMLCanvasElement>) => {
-    if (!removeBg) return;
+  const removing = method !== 'none';
+  const toImage = (e: PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * source.pixels.width;
-    const y = ((e.clientY - rect.top) / rect.height) * source.pixels.height;
-    setSeeds((s) => [...s, [x, y]]);
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * source.pixels.width,
+      y: ((e.clientY - rect.top) / rect.height) * source.pixels.height,
+    };
+  };
+  // "remove" is a tap (it fills the area around it); "bring back" is a brush you can drag
+  const brushing = useRef(false);
+  const brushStep = Math.max(source.pixels.width, source.pixels.height) * KEEP_BRUSH * 0.5;
+  const down = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (!removing || waiting || !tapKeeps) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    brushing.current = true;
+    const stroke = ++strokes.current;
+    const pt = toImage(e); // now: the event's target is gone by the time React runs the updater
+    setTaps((t) => [...t, { ...pt, keep: true, stroke }]);
+  };
+  const move = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (!brushing.current) return;
+    const pt = toImage(e);
+    setTaps((t) => {
+      const last = t[t.length - 1];
+      return !last || Math.hypot(last.x - pt.x, last.y - pt.y) < brushStep ? t : [...t, { ...pt, keep: true, stroke: last.stroke }];
+    });
+  };
+  const up = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (brushing.current) {
+      brushing.current = false;
+      return;
+    }
+    if (!removing || waiting) return;
+    const stroke = ++strokes.current;
+    const pt = toImage(e);
+    setTaps((t) => [...t, { ...pt, keep: false, stroke }]);
   };
 
   const save = async () => {
-    if (!prepared) return;
+    if (waiting) return;
     setSaving(true);
     try {
-      const { bytes, type } = await encode(render(prepared));
-      await repo.setPhoto(fragrance.id, bytes, type, source.credit, source.source);
-      toast.show('Photo saved');
-      onDone();
+      // from the current settings, not the preview: that refreshes a moment after each change
+      const final = prepare(source.pixels, { method, tolerance, seeds, keeps }, smartAlpha);
+      const { bytes, type } = await encode(render(final));
+      await onSave({ bytes, type, credit: source.credit, source: source.source, cutOut: removing && final.cut !== null });
     } catch (e) {
       toast.error(e);
       setSaving(false);
@@ -270,40 +392,97 @@ function PhotoEditor({
   };
 
   const cut = prepared?.cut;
-  const busy = removeBg && cut && cut.borderAgreement < 0.6;
+  const busy = method === 'backdrop' && cut && cut.borderAgreement < 0.6;
   return (
     <div className="form-grid">
-      <div className="photo-stage checker">
+      <div className="photo-stage checker" data-state={waiting ? 'working' : 'ready'}>
         <canvas
           ref={canvasRef}
-          onPointerUp={tap}
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
           role="img"
-          aria-label={removeBg ? 'Preview. Tap any leftover background to remove it.' : 'Preview'}
-          style={{ cursor: removeBg ? 'crosshair' : 'default' }}
+          aria-label={removing ? 'Preview. Tap any leftover background to remove it.' : 'Preview'}
+          style={{ cursor: removing ? 'crosshair' : 'default' }}
         />
+        {waiting && smart.state !== 'failed' ? (
+          <div className="stage-overlay" role="status">
+            <span className="spinner" aria-hidden="true" /> Finding the bottle…
+          </div>
+        ) : null}
       </div>
-      {busy ? (
-        <p className="hint" role="status">
-          This photo has a busy background. Tap the parts to remove, or switch background removal off.
+      {smart.state === 'failed' && method === 'smart' ? (
+        <p className="error" role="alert">
+          {smart.message}{' '}
+          <button type="button" className="btn small" onClick={() => setSmart({ state: 'idle' })}>
+            Try again
+          </button>
         </p>
-      ) : removeBg ? (
-        <p className="hint">Tap any leftover background to remove it.</p>
+      ) : busy ? (
+        <p className="hint" role="status">
+          This photo has a busy background. Try Smart, or tap the parts to remove.
+        </p>
+      ) : removing && !waiting ? (
+        <p className="hint">Tap leftover background to remove it, or switch to “Brings back” and drag over a part that went missing.</p>
       ) : null}
-      <label className="check">
-        <input type="checkbox" checked={removeBg} onChange={(e) => setRemoveBg(e.target.checked)} /> Remove background
-      </label>
-      {removeBg ? (
+      <div className="field">
+        <span className="label" id="cut-method">
+          Background
+        </span>
+        <div className="segmented" role="group" aria-labelledby="cut-method">
+          {METHODS.map((m) => (
+            <button
+              key={m.value}
+              type="button"
+              aria-pressed={method === m.value}
+              onClick={() => {
+                setMethod(m.value);
+                setTaps([]);
+              }}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {removing ? (
         <div className="field">
-          <label htmlFor="photo-tol" className="label">
-            How much to remove
-          </label>
-          <input id="photo-tol" type="range" min={2} max={40} value={tolerance} onChange={(e) => setTolerance(Number(e.target.value))} />
-          {seeds.length ? (
+          {method === 'backdrop' ? (
+            <>
+              <label htmlFor="photo-tol" className="label">
+                How much to remove
+              </label>
+              <input
+                id="photo-tol"
+                type="range"
+                min={2}
+                max={40}
+                value={tolerance}
+                onChange={(e) => setTolerance(Number(e.target.value))}
+              />
+            </>
+          ) : null}
+          <span className="label" id="tap-mode">
+            A tap
+          </span>
+          <div className="segmented" role="group" aria-labelledby="tap-mode">
+            <button type="button" aria-pressed={!tapKeeps} onClick={() => setTapKeeps(false)}>
+              Removes
+            </button>
+            <button type="button" aria-pressed={tapKeeps} onClick={() => setTapKeeps(true)}>
+              Brings back (drag)
+            </button>
+          </div>
+          {taps.length ? (
             <div className="row">
-              <button type="button" className="btn small" onClick={() => setSeeds((s) => s.slice(0, -1))}>
-                <Icon name="undo" /> Undo tap
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => setTaps((t) => t.filter((p) => p.stroke !== t[t.length - 1]?.stroke))}
+              >
+                <Icon name="undo" /> Undo
               </button>
-              <button type="button" className="btn small quiet" onClick={() => setSeeds([])}>
+              <button type="button" className="btn small quiet" onClick={() => setTaps([])}>
                 Clear taps
               </button>
             </div>
@@ -312,7 +491,7 @@ function PhotoEditor({
       ) : null}
       {source.credit ? <p className="hint">Photo: {source.credit}</p> : null}
       <div className="row">
-        <button type="button" className="btn primary" onClick={() => void save()} disabled={!prepared || saving}>
+        <button type="button" className="btn primary" onClick={() => void save()} disabled={!prepared || saving || waiting}>
           <Icon name="check" /> {saving ? 'Saving…' : 'Save photo'}
         </button>
         <button type="button" className="btn" onClick={onBack} disabled={saving}>

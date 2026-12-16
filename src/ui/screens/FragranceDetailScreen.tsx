@@ -16,13 +16,14 @@ import {
 import { isOpen } from '../../domain/status';
 import type { Fragrance, Holding, Relation, Wear } from '../../domain/types';
 import { FragranceArt } from '../components/FragranceArt';
-import { PhotoSheet } from '../components/PhotoSheet';
+import { FragrancePhotoSheet } from '../components/PhotoSheet';
 import { CloseHoldingSheet, HoldingSheet, RelationSheet, WearSheet } from '../components/EditSheets';
 import { Stars } from '../components/Fields';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { useToast } from '../components/Toast';
 import { useLibrary, useToday } from '../library';
+import { Skeleton } from '../components/Skeleton';
 
 function money(price: number | null, currency: string | null): string | null {
   if (price === null) return null;
@@ -47,7 +48,7 @@ export function FragranceDetailScreen() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [photoSheet, setPhotoSheet] = useState(false);
 
-  if (!lib) return <div className="loading">Loading…</div>;
+  if (!lib) return <Skeleton variant="detail" />;
   const f = lib.byId.get(id);
   if (!f) {
     return (
@@ -349,7 +350,7 @@ export function FragranceDetailScreen() {
         )}
       </section>
 
-      <PhotoSheet open={photoSheet} fragrance={f} onClose={() => setPhotoSheet(false)} />
+      <FragrancePhotoSheet open={photoSheet} fragrance={f} onClose={() => setPhotoSheet(false)} />
       <HoldingSheet
         open={holdingSheet.open}
         holding={holdingSheet.holding}

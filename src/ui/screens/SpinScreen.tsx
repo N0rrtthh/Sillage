@@ -13,6 +13,7 @@ import { FragranceArt } from '../components/FragranceArt';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toast';
 import { startOfLocalDay, useLibrary, usePref, useSeason, useToday } from '../library';
+import { Skeleton } from '../components/Skeleton';
 
 const ROW = 72;
 const WINDOW_TOP = ROW; // the marker sits on the middle of three visible rows
@@ -57,7 +58,7 @@ export function SpinScreen() {
     if (result && !spinning && !odds.some((o) => o.scored.fragrance.id === result.scored.fragrance.id)) setResult(null);
   }, [odds, result, spinning]);
 
-  if (!lib) return <div className="loading">Loading…</div>;
+  if (!lib) return <Skeleton variant="detail" />;
 
   const update = (patch: Partial<RouletteOptions>) => void setOpts({ ...options, ...patch });
 

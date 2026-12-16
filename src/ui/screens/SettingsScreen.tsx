@@ -6,12 +6,14 @@ import { repo } from '../../db/repo';
 import { localDate } from '../../domain/dates';
 import { SYNCED_TABLES, type Hemisphere } from '../../domain/types';
 import { syncManager, useSession, useSyncState } from '../../auth/session';
-import { Icon } from '../components/Icon';
+import { Icon, type IconName } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { errorText, useToast } from '../components/Toast';
-import { useLibrary, usePref, useSeason, useToday } from '../library';
+import { useLibrary, useSeason, useToday } from '../library';
 import { findMissingPhotos, type AutofillProgress } from '../../photos/autofill';
+import { perfumeDbConfig } from '../../photos/perfumeDb';
 import { isNative, saveTextFile } from '../../platform';
+import { setTheme, THEMES, useTheme, type ThemePref } from '../theme';
 
 function when(iso: string | null): string {
   if (!iso) return 'never';
@@ -30,6 +32,7 @@ export function SettingsScreen() {
         <h1>Settings</h1>
       </div>
       <AccountSection />
+      <AppearanceSection />
       <PreferencesSection />
       <LookupSection />
       <DataSection />
@@ -349,6 +352,35 @@ function NewPasswordSection() {
 
 // -------------------------------------------------------------- preferences
 
+function AppearanceSection() {
+  const { pref, mode } = useTheme();
+  const label: Record<ThemePref, string> = { system: 'System', light: 'Light', dark: 'Dark' };
+  const icon: Record<ThemePref, IconName> = { system: 'monitor', light: 'today', dark: 'moon' };
+  return (
+    <section className="section-card" aria-labelledby="look-h">
+      <h2 id="look-h">Appearance</h2>
+      <p className="muted" style={{ marginTop: 6 }}>
+        {pref === 'system' ? `Following your device, which is in ${mode} mode now.` : `Always ${mode}.`}
+      </p>
+      <div className="segmented" role="group" aria-label="Theme" style={{ marginTop: 12 }}>
+        {THEMES.map((t) => (
+          <button
+            key={t}
+            type="button"
+            aria-pressed={pref === t}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setTheme(t, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+            }}
+          >
+            <Icon name={icon[t]} /> {label[t]}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function PreferencesSection() {
   const today = useToday();
   const { hemisphere, setHemisphere, season } = useSeason(today);
@@ -377,20 +409,8 @@ function PreferencesSection() {
 function LookupSection() {
   const toast = useToast();
   const lib = useLibrary();
-  const [key, setKey] = usePref<string>('fragellaKey', '');
-  const [draft, setDraft] = useState('');
-  const [reveal, setReveal] = useState(false);
   const [run, setRun] = useState<{ ctl: AbortController; progress: AutofillProgress } | null>(null);
-  const missing = lib ? lib.fragrances.filter((f) => !f.photo_id).length : 0;
-
-  const saveKey = async (e: FormEvent) => {
-    e.preventDefault();
-    const k = draft.trim();
-    if (!/^[\w.-]{8,200}$/.test(k)) return toast.show('That doesn’t look like an API key.', { tone: 'error' });
-    await setKey(k);
-    setDraft('');
-    toast.show('Fragella key saved on this device');
-  };
+  const missing = lib ? lib.fragrances.filter((f) => !f.deleted_at && !f.photo_id).length : 0;
 
   const findAll = async () => {
     if (!lib) return;
@@ -398,11 +418,14 @@ function LookupSection() {
     setRun({ ctl, progress: { done: 0, total: missing, found: 0, current: null } });
     try {
       const r = await findMissingPhotos(repo, lib.fragrances, {
-        fragellaKey: key,
         signal: ctl.signal,
         onProgress: (progress) => setRun({ ctl, progress }),
       });
-      toast.show(r.found ? `Found ${r.found} of ${r.total} photos` : 'No confident matches found. Add photos from each fragrance’s page.');
+      toast.show(
+        r.found
+          ? `Found ${r.found} of ${r.total} photos`
+          : 'None of them are in your perfume database yet. Fetch them from Fragrantica, or add photos from each fragrance’s page.',
+      );
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') toast.show('Stopped looking for photos');
       else toast.error(e);
@@ -413,71 +436,44 @@ function LookupSection() {
 
   return (
     <section className="section-card" aria-labelledby="lookup-h" id="lookup">
-      <h2 id="lookup-h">Fragrance lookup</h2>
-      <p className="muted" style={{ marginTop: 6 }}>
-        When you add a fragrance, Sillage suggests names as you type and fetches a photo, using Open Beauty Facts (free, mostly mainstream
-        bottles). For niche houses and full note pyramids, add a{' '}
-        <a href="https://api.fragella.com" target="_blank" rel="noopener noreferrer">
-          Fragella
-        </a>{' '}
-        API key. It stays on this device and is only sent to Fragella.
-      </p>
-      {key ? (
-        <div className="row" style={{ marginTop: 12 }}>
-          <span className="pill">Fragella key saved</span>
-          <code className="muted">{reveal ? key : `${key.slice(0, 4)}…${key.slice(-4)}`}</code>
-          <button type="button" className="btn small quiet" onClick={() => setReveal((r) => !r)}>
-            {reveal ? 'Hide' : 'Show'}
-          </button>
-          <button type="button" className="btn small danger" onClick={() => void setKey('').then(() => toast.show('Key removed'))}>
-            Remove key
-          </button>
-        </div>
+      <h2 id="lookup-h">Perfume database</h2>
+      {perfumeDbConfig ? (
+        <>
+          <p className="muted" style={{ marginTop: 6 }}>
+            Names, notes and photos come from your perfume database, filled by your PerfumAPI scraper. When a perfume isn’t there yet, fetch
+            it from Fragrantica while adding it.
+          </p>
+          <div style={{ marginTop: 16 }}>
+            {run ? (
+              <div className="row" role="status">
+                <span>
+                  Looking for photos… {run.progress.done} of {run.progress.total}
+                  {run.progress.current ? ` (${run.progress.current})` : ''}, {run.progress.found} found
+                </span>
+                <button type="button" className="btn small" onClick={() => run.ctl.abort()}>
+                  Stop
+                </button>
+              </div>
+            ) : (
+              <>
+                <button type="button" className="btn" onClick={() => void findAll()} disabled={missing === 0}>
+                  <Icon name="wand" /> Find photos for my shelf
+                </button>
+                <p className="hint" style={{ marginTop: 6 }}>
+                  {missing === 0
+                    ? 'Every fragrance has a photo.'
+                    : `${missing} without a photo. Only clear matches are used, and their backgrounds are removed.`}
+                </p>
+              </>
+            )}
+          </div>
+        </>
       ) : (
-        <form className="field" onSubmit={(e) => void saveKey(e)} style={{ marginTop: 12 }}>
-          <label htmlFor="fragella-key" className="label">
-            Fragella API key <span className="hint">optional</span>
-          </label>
-          <div className="row nowrap">
-            <input
-              id="fragella-key"
-              className="input"
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-            />
-            <button type="submit" className="btn" disabled={!draft.trim()}>
-              Save
-            </button>
-          </div>
-        </form>
+        <p className="muted" style={{ marginTop: 6 }}>
+          This build isn’t connected to Supabase, so there’s no perfume database to look names and photos up in. You can still add your own
+          photos from each fragrance’s page. The README explains how to connect one.
+        </p>
       )}
-      <div style={{ marginTop: 16 }}>
-        {run ? (
-          <div className="row" role="status">
-            <span>
-              Looking for photos… {run.progress.done} of {run.progress.total}
-              {run.progress.current ? ` (${run.progress.current})` : ''}, {run.progress.found} found
-            </span>
-            <button type="button" className="btn small" onClick={() => run.ctl.abort()}>
-              Stop
-            </button>
-          </div>
-        ) : (
-          <>
-            <button type="button" className="btn" onClick={() => void findAll()} disabled={missing === 0}>
-              <Icon name="wand" /> Find photos for my shelf
-            </button>
-            <p className="hint" style={{ marginTop: 6 }}>
-              {missing === 0
-                ? 'Every fragrance has a photo.'
-                : `${missing} without a photo. Only clear matches are used; about one search every 7 seconds, as Open Beauty Facts asks.`}
-            </p>
-          </>
-        )}
-      </div>
     </section>
   );
 }

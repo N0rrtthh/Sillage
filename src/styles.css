@@ -1223,10 +1223,506 @@ details > summary {
   margin: 0;
   overflow-wrap: anywhere;
 }
-.loading {
-  padding: 48px 0;
-  text-align: center;
+
+/* ---------- motion ---------- */
+:root {
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+/* each screen rises in; "backwards" so no transform lingers to trap position: fixed children */
+.page {
+  animation: page-in 0.42s var(--ease-out) backwards;
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* lists, cards and sections arrive one after another */
+.list > li,
+.alts > .alt,
+.stats > .stat,
+.timeline > li,
+.photo-results > li,
+.page .section-card,
+.page .section,
+.suggest-item {
+  animation: item-in 0.46s var(--ease-out) backwards;
+}
+@keyframes item-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+}
+.list > li:nth-child(2),
+.alts > .alt:nth-child(2),
+.stats > .stat:nth-child(2),
+.timeline > li:nth-child(2),
+.photo-results > li:nth-child(2),
+.page .section-card:nth-of-type(2),
+.suggest-item:nth-child(2) {
+  animation-delay: 45ms;
+}
+.list > li:nth-child(3),
+.alts > .alt:nth-child(3),
+.stats > .stat:nth-child(3),
+.timeline > li:nth-child(3),
+.photo-results > li:nth-child(3),
+.page .section-card:nth-of-type(3),
+.suggest-item:nth-child(3) {
+  animation-delay: 90ms;
+}
+.list > li:nth-child(4),
+.timeline > li:nth-child(4),
+.photo-results > li:nth-child(4),
+.page .section-card:nth-of-type(4),
+.suggest-item:nth-child(4) {
+  animation-delay: 135ms;
+}
+.list > li:nth-child(5),
+.timeline > li:nth-child(5),
+.photo-results > li:nth-child(5),
+.page .section-card:nth-of-type(5),
+.suggest-item:nth-child(5) {
+  animation-delay: 180ms;
+}
+.list > li:nth-child(6),
+.photo-results > li:nth-child(6),
+.page .section-card:nth-of-type(6) {
+  animation-delay: 225ms;
+}
+.list > li:nth-child(7) {
+  animation-delay: 270ms;
+}
+.list > li:nth-child(n + 8) {
+  animation-delay: 310ms;
+}
+
+/* the hero: settles in, its bottle floats, its glow breathes */
+.hero {
+  animation: hero-in 0.6s var(--ease-out) backwards;
+}
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+}
+.hero .bottle-wrap > * {
+  animation: float 5.5s ease-in-out infinite;
+}
+@keyframes float {
+  50% {
+    transform: translateY(-7px) rotate(-1.2deg);
+  }
+}
+.hero .glow {
+  animation: glow 7s ease-in-out infinite;
+}
+@keyframes glow {
+  50% {
+    transform: translate(-6%, -8%) scale(1.12);
+    opacity: 0.8;
+  }
+}
+.hero .done {
+  animation: pop 0.5s var(--ease-spring) backwards;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+.empty svg.bottle {
+  animation: float 6s ease-in-out infinite;
+}
+
+/* touch feedback */
+.btn,
+.icon-btn,
+.chip,
+.segmented button,
+.stars button,
+.nav a,
+.photo-results button,
+.suggest-item {
+  transition:
+    transform 0.14s var(--ease-out),
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s,
+    box-shadow 0.2s;
+}
+.btn:not(:disabled):active,
+.icon-btn:active,
+.chip:active,
+.segmented button:active,
+.photo-results button:not(:disabled):active {
+  transform: scale(0.96);
+}
+.btn.primary:not(:disabled):hover {
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--wine) 35%, transparent);
+}
+.stars button[data-on='true'] svg {
+  animation: pop 0.35s var(--ease-spring);
+}
+.chip[aria-pressed='true'] {
+  animation: chip-on 0.3s var(--ease-spring);
+}
+@keyframes chip-on {
+  40% {
+    transform: scale(1.06);
+  }
+}
+.list > li > a,
+.alt,
+.photo-results button {
+  transition:
+    transform 0.2s var(--ease-out),
+    box-shadow 0.2s,
+    border-color 0.2s;
+}
+@media (hover: hover) {
+  .list > li > a:hover,
+  .alt:hover,
+  .photo-results button:not(:disabled):hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow);
+  }
+}
+
+/* navigation: the current tab's icon springs, and a pill marks it on phones */
+.nav a[aria-current='page'] svg {
+  animation: nav-pop 0.42s var(--ease-spring);
+}
+@keyframes nav-pop {
+  0% {
+    transform: scale(0.8) translateY(2px);
+  }
+}
+@media (max-width: 899px) {
+  .nav a {
+    position: relative;
+  }
+  .nav a::before {
+    content: '';
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    width: 52px;
+    height: 30px;
+    margin-left: -26px;
+    border-radius: 999px;
+    background: var(--blush);
+    opacity: 0;
+    transform: scaleX(0.4);
+    transition:
+      opacity 0.25s,
+      transform 0.35s var(--ease-spring);
+    z-index: -1;
+  }
+  .nav a[aria-current='page']::before {
+    opacity: 1;
+    transform: none;
+  }
+  .nav a svg {
+    margin-top: 2px;
+  }
+}
+
+/* sheets slide up on phones and grow in on wider screens; closing plays it backwards */
+dialog.sheet {
+  transition:
+    translate 0.34s var(--ease-out),
+    scale 0.34s var(--ease-out),
+    opacity 0.26s,
+    overlay 0.34s allow-discrete,
+    display 0.34s allow-discrete;
+  translate: 0 100%;
+  opacity: 0;
+}
+dialog.sheet[open] {
+  translate: 0 0;
+  opacity: 1;
+}
+@starting-style {
+  dialog.sheet[open] {
+    translate: 0 100%;
+    opacity: 0;
+  }
+}
+@media (min-width: 640px) {
+  dialog.sheet {
+    translate: 0 24px;
+    scale: 0.96;
+  }
+  dialog.sheet[open] {
+    translate: 0 0;
+    scale: 1;
+  }
+  @starting-style {
+    dialog.sheet[open] {
+      translate: 0 24px;
+      scale: 0.96;
+    }
+  }
+}
+dialog.sheet::backdrop {
+  transition:
+    opacity 0.3s,
+    overlay 0.3s allow-discrete,
+    display 0.3s allow-discrete;
+  opacity: 0;
+  backdrop-filter: blur(3px);
+}
+dialog.sheet[open]::backdrop {
+  opacity: 1;
+}
+@starting-style {
+  dialog.sheet[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+.toast {
+  animation: toast-in 0.38s var(--ease-spring) backwards;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+}
+
+/* loading */
+.skeleton {
+  display: grid;
+  gap: 14px;
+  padding-top: 8px;
+}
+.sk {
+  border-radius: var(--radius-sm);
+  background: linear-gradient(
+    100deg,
+    var(--surface-2) 30%,
+    color-mix(in srgb, var(--surface-2) 40%, var(--surface)) 50%,
+    var(--surface-2) 70%
+  );
+  background-size: 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.sk-title {
+  width: 55%;
+  height: 40px;
+}
+.sk-chips {
+  width: 80%;
+  height: 36px;
+  border-radius: 999px;
+}
+.sk-hero {
+  height: 300px;
+  border-radius: 22px;
+}
+.sk-card {
+  flex: 1;
+  height: 120px;
+}
+.sk-row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.sk-col {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+}
+.sk-item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.sk-thumb {
+  width: 40px;
+  height: 56px;
+  flex: none;
+}
+.sk-art {
+  width: 120px;
+  height: 170px;
+  flex: none;
+}
+.sk-line {
+  height: 14px;
+}
+.sk-line.w40 {
+  width: 40%;
+}
+.sk-line.w60 {
+  width: 60%;
+}
+.sk-line.w80 {
+  width: 80%;
+}
+.spinner {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2.5px solid color-mix(in srgb, var(--wine) 25%, transparent);
+  border-top-color: var(--wine);
+  animation: spin 0.8s linear infinite;
+}
+.spinner.small {
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.loading-dots::after {
+  content: '';
+  display: inline-block;
+  width: 1.2em;
+  text-align: left;
+  animation: dots 1.2s steps(4) infinite;
+}
+@keyframes dots {
+  0% {
+    content: '';
+  }
+  25% {
+    content: '.';
+  }
+  50% {
+    content: '..';
+  }
+  75% {
+    content: '...';
+  }
+}
+
+/* theme switching */
+.theme-fade,
+.theme-fade *,
+.theme-fade *::before,
+.theme-fade *::after {
+  transition:
+    background-color 0.4s,
+    border-color 0.4s,
+    color 0.4s,
+    fill 0.4s !important;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+.theme-icon {
+  display: inline-grid;
+  animation: theme-spin 0.5s var(--ease-spring);
+}
+@keyframes theme-spin {
+  from {
+    transform: rotate(-120deg) scale(0.5);
+    opacity: 0;
+  }
+}
+.brand {
+  align-items: center;
+  justify-content: space-between;
+}
+.brand .theme-toggle {
+  margin-right: -8px;
+}
+@media (min-width: 900px) {
+  .brand {
+    display: flex;
+  }
+  .mobile-only {
+    display: none;
+  }
+}
+.dateline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: -10px;
+}
+.page-head .theme-toggle,
+.dateline-row .theme-toggle {
+  flex: none;
+}
+
+/* the photo slot in the Add and Edit forms */
+.photo-slot .slot-art {
+  width: 56px;
+  height: 78px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface-2);
   color: var(--ink-2);
+  cursor: pointer;
+  overflow: hidden;
+}
+.photo-slot .slot-art svg:not(.bottle) {
+  width: 26px;
+  height: 26px;
+}
+.photo-slot .slot-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: pop 0.45s var(--ease-spring);
+}
+.photo-slot[data-state='ready'] {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--wine) 35%, var(--line));
+}
+.photo-slot > .slot-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+@media (max-width: 560px) {
+  .photo-slot {
+    flex-wrap: wrap;
+  }
+  .photo-slot > span:not(.slot-actions) {
+    flex: 1 1 calc(100% - 80px);
+  }
+  .photo-slot > .slot-actions {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    padding-left: 68px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1235,6 +1731,8 @@ details > summary {
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
   }
 }
 
@@ -1428,6 +1926,9 @@ p.hint {
   color: var(--ink-2);
 }
 .suggest-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 13px;
   color: var(--ink-2);
   padding: 8px;
@@ -1453,4 +1954,236 @@ p.hint {
   .form-grid.two > .found-photo {
     grid-column: 1 / -1;
   }
+}
+
+/* ---------- your perfume database ---------- */
+.suggest-item .tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gilt) 18%, transparent);
+  color: var(--gilt);
+  font-size: 11px;
+  font-weight: 800;
+  vertical-align: 2px;
+}
+.suggest-item .notes,
+.fetch-results .notes {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.suggest-fetch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  border: 1px dashed color-mix(in srgb, var(--wine) 40%, var(--line));
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    transform 0.14s var(--ease-out);
+}
+.suggest-fetch:hover {
+  background: var(--blush);
+}
+.suggest-fetch:active {
+  transform: scale(0.98);
+}
+.suggest-fetch > svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--wine);
+}
+.suggest-fetch .name {
+  display: block;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.suggest-fetch .meta {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.or-rule {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+.or-rule::before,
+.or-rule::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.fetch-count {
+  flex: 0 0 76px;
+}
+.fetch-progress {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 18px 0 8px;
+  text-align: center;
+}
+.fetch-progress .name {
+  font: 600 24px/1.15 var(--display);
+}
+.fetch-orb {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  margin-bottom: 8px;
+}
+.fetch-orb span {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--wine);
+  opacity: 0;
+  animation: orb 2.4s var(--ease-out) infinite;
+}
+.fetch-orb span:nth-child(2) {
+  animation-delay: 0.8s;
+}
+.fetch-orb span:nth-child(3) {
+  animation-delay: 1.6s;
+}
+.fetch-orb::after {
+  content: '';
+  position: absolute;
+  inset: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, var(--gilt), var(--wine));
+  animation: breathe 2.4s ease-in-out infinite;
+}
+@keyframes orb {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+@keyframes breathe {
+  50% {
+    transform: scale(1.15);
+  }
+}
+.fetch-steps {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.fetch-steps i {
+  width: 34px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--line);
+  transition: background-color 0.4s;
+}
+.fetch-steps i[data-on='true'] {
+  background: var(--wine);
+}
+.fetch-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.fetch-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.fetch-results li {
+  animation: item-in 0.46s var(--ease-out) backwards;
+}
+.fetch-results li:nth-child(2) {
+  animation-delay: 60ms;
+}
+.fetch-results li:nth-child(n + 3) {
+  animation-delay: 120ms;
+}
+.fetch-results article {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.fetch-results article > div {
+  flex: 1;
+  min-width: 0;
+}
+.fetch-results img,
+.fetch-results .thumb-gap {
+  width: 48px;
+  height: 64px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #fff;
+  flex: none;
+}
+.fetch-results .name {
+  font-weight: 700;
+}
+.fetch-results .meta {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.fetch-results .meta svg {
+  width: 12px;
+  height: 12px;
+  vertical-align: -1px;
+  color: var(--gilt);
+}
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.segmented button svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.photo-stage {
+  position: relative;
+}
+.photo-stage[data-state='working'] canvas {
+  opacity: 0.45;
+  filter: saturate(0.6);
+  transition: opacity 0.3s;
+}
+.stage-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-weight: 700;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 35%, transparent);
 }

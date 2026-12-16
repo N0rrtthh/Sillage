@@ -23,3 +23,35 @@ export async function nativeFetchImage(url: string): Promise<Blob> {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new Blob([bytes], { type: type || 'image/jpeg' });
 }
+
+/** JSON requests through native HTTP (no CORS in the app). Cancelling stops waiting for the reply. */
+export async function nativeJson(
+  method: 'GET' | 'POST',
+  url: string,
+  headers: Record<string, string>,
+  body: unknown,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<{ status: number; data: unknown }> {
+  const { ScrapeError } = await import('../photos/perfumeDb');
+  const req = CapacitorHttp.request({
+    method,
+    url,
+    headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' },
+    data: body,
+    responseType: 'json',
+    connectTimeout: 20_000,
+    readTimeout: timeoutMs,
+  });
+  const cancelled = new Promise<never>((_, reject) => {
+    if (signal?.aborted) reject(new DOMException('Cancelled', 'AbortError'));
+    signal?.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')), { once: true });
+  });
+  try {
+    const res = await Promise.race([req, cancelled]);
+    return { status: res.status, data: res.data as unknown };
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    throw new ScrapeError(navigator.onLine ? 'Couldn’t reach your perfume server, or it took too long. Try again.' : 'You’re offline.');
+  }
+}
