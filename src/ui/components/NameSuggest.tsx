@@ -4,10 +4,13 @@ import { matchesQuery, normalize } from '../../domain/search';
 import type { Fragrance } from '../../domain/types';
 import { CONCENTRATION_SHORT } from '../../domain/labels';
 import { suggest, type CatalogItem } from '../../photos/catalog';
-import { usePref } from '../library';
+import { Icon } from './Icon';
+import { perfumeDbSource } from '../../photos/perfumeDb';
 
 // one answer per query for this session; typing back and forth doesn't ask again
 const cache = new Map<string, CatalogItem[]>();
+/** After new perfumes arrive in the database, earlier answers are out of date. */
+export const clearSuggestCache = () => cache.clear();
 
 /**
  * The name field on "Add a fragrance", with suggestions as you type: fragrances already on your
@@ -19,18 +22,22 @@ export function NameSuggest({
   onPick,
   shelf,
   inputProps,
+  onNotListed,
 }: {
   value: string;
   onChange: (v: string) => void;
   onPick: (item: CatalogItem) => void;
   shelf: readonly Fragrance[];
   inputProps: { id: string; 'aria-invalid': boolean; 'aria-describedby'?: string };
+  /** offered under the results: fetch a perfume nobody has listed yet */
+  onNotListed?: (query: string) => void;
 }) {
-  const [fragellaKey] = usePref<string>('fragellaKey', '');
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [status, setStatus] = useState<'idle' | 'searching' | 'error' | 'offline'>('idle');
   const [error, setError] = useState('');
+  /** the query the current results answer (so "nothing found" isn't shown while still typing) */
+  const [doneFor, setDoneFor] = useState('');
   const [active, setActive] = useState(-1);
   const listId = useId();
   const typed = useRef(false); // only search for text the user typed, not text we filled in
@@ -39,16 +46,18 @@ export function NameSuggest({
   const local = q.length >= 2 ? shelf.filter((f) => !f.deleted_at && matchesQuery(f, q)).slice(0, 3) : [];
 
   useEffect(() => {
-    if (!typed.current || normalize(q).length < 3) {
+    // with no perfume database configured, only the shelf is searched
+    if (!typed.current || normalize(q).length < 3 || !perfumeDbSource) {
       setItems([]);
       setStatus('idle');
       return;
     }
-    const key = `${fragellaKey ? 'k' : '-'}|${normalize(q)}`;
+    const key = normalize(q);
     const hit = cache.get(key);
     if (hit) {
       setItems(hit);
       setStatus('idle');
+      setDoneFor(normalize(q));
       return;
     }
     if (!navigator.onLine) {
@@ -59,11 +68,12 @@ export function NameSuggest({
     const ctl = new AbortController();
     const t = setTimeout(() => {
       setStatus('searching');
-      suggest(q, { fragellaKey, signal: ctl.signal })
+      suggest(q, { perfumeDb: perfumeDbSource, signal: ctl.signal })
         .then((r) => {
           cache.set(key, r.items);
           setItems(r.items);
           setStatus('idle');
+          setDoneFor(normalize(q));
           setActive(-1);
         })
         .catch((e: unknown) => {
@@ -71,13 +81,14 @@ export function NameSuggest({
           setItems([]);
           setStatus('error');
           setError(e instanceof Error ? e.message : String(e));
+          setDoneFor(normalize(q));
         });
     }, 350);
     return () => {
       clearTimeout(t);
       ctl.abort();
     };
-  }, [q, fragellaKey]);
+  }, [q]);
 
   const pick = (item: CatalogItem) => {
     typed.current = false;
@@ -105,7 +116,8 @@ export function NameSuggest({
     }
   };
 
-  const showList = open && (items.length > 0 || local.length > 0 || status !== 'idle');
+  const answered = typed.current && normalize(q).length >= 3 && doneFor === normalize(q);
+  const showList = open && (items.length > 0 || local.length > 0 || status !== 'idle' || answered);
   return (
     <div className="suggest">
       <input
@@ -161,17 +173,39 @@ export function NameSuggest({
                     {it.concentration ? ` · ${CONCENTRATION_SHORT[it.concentration]}` : ''}
                     {it.release_year ? ` · ${it.release_year}` : ''}
                   </span>
+                  {it.notes_top.length + it.notes_heart.length ? (
+                    <span className="notes">{[...it.notes_top, ...it.notes_heart].slice(0, 4).join(' · ')}</span>
+                  ) : null}
                 </span>
               </li>
             ))}
           </ul>
-          {status === 'searching' ? <p className="suggest-note">Looking it up…</p> : null}
+          {status === 'searching' ? (
+            <p className="suggest-note">
+              <span className="spinner small" aria-hidden="true" /> Looking it up…
+            </p>
+          ) : null}
           {status === 'offline' ? <p className="suggest-note">You’re offline, so only your shelf is searched.</p> : null}
           {status === 'error' ? <p className="suggest-note">{error}</p> : null}
-          {status === 'idle' && items.length === 0 && normalize(q).length >= 3 && typed.current ? (
-            <p className="suggest-note">
-              Nothing found online.{fragellaKey ? '' : ' Add a Fragella key in Settings to search niche houses too.'}
-            </p>
+          {status === 'idle' && items.length === 0 && answered ? <p className="suggest-note">Not in your perfume database yet.</p> : null}
+          {onNotListed && status !== 'searching' && answered ? (
+            <button
+              type="button"
+              className="suggest-fetch"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setOpen(false);
+                onNotListed(q);
+              }}
+            >
+              <Icon name="download" />
+              <span>
+                <span className="name">
+                  {items.length ? 'Not the one? Fetch it from Fragrantica' : 'Not listed? Fetch it from Fragrantica'}
+                </span>
+                <span className="meta">Adds it to your perfume database, with notes and a photo</span>
+              </span>
+            </button>
           ) : null}
         </div>
       ) : null}

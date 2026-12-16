@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, setMeta } from '../db/db';
 import { localDate, seasonOf } from '../domain/dates';
@@ -68,8 +68,30 @@ export function useLibrary(): Library | undefined {
 
 export function usePref<T>(key: string, fallback: T): [T, (v: T) => Promise<void>] {
   const row = useLiveQuery(() => db.meta.get(`pref:${key}`), [key]);
-  const value = row === undefined ? fallback : (row.value as T);
-  return [value, (v: T) => setMeta(`pref:${key}`, v)];
+  // A change shows at once, before the database reports it back. Without this, a second change
+  // made before the first one is read back is built on the old value and undoes the first.
+  const [pending, setPending] = useState<{ v: T } | null>(null);
+  const inflight = useRef(0);
+  useEffect(() => {
+    if (inflight.current === 0) setPending(null); // the database has caught up (or another tab wrote)
+  }, [row]);
+  const value = pending ? pending.v : row === undefined ? fallback : (row.value as T);
+  const set = useCallback(
+    async (v: T) => {
+      setPending({ v });
+      inflight.current++;
+      try {
+        await setMeta(`pref:${key}`, v);
+      } catch (e) {
+        setPending(null); // show what is really stored
+        throw e;
+      } finally {
+        inflight.current--;
+      }
+    },
+    [key],
+  );
+  return [value, set];
 }
 
 /** Today's local date; rolls over at midnight and when the app comes back to the foreground. */

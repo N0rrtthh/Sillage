@@ -3,7 +3,9 @@ import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-
 import { SessionProvider, useSession, useSyncState } from './auth/session';
 import { Icon, type IconName } from './ui/components/Icon';
 import { ToastProvider } from './ui/components/Toast';
-import { LibraryProvider } from './ui/library';
+import { LibraryProvider, useLibrary } from './ui/library';
+import { ThemeToggle } from './ui/components/ThemeToggle';
+import { hideSplash } from './ui/splash';
 import { FragranceDetailScreen } from './ui/screens/FragranceDetailScreen';
 import { FragranceFormScreen } from './ui/screens/FragranceFormScreen';
 import { JournalScreen } from './ui/screens/JournalScreen';
@@ -52,6 +54,10 @@ function SyncBadge() {
 
 function Shell() {
   const loc = useLocation();
+  const lib = useLibrary();
+  useEffect(() => {
+    if (lib) hideSplash();
+  }, [lib]);
   useEffect(() => {
     const t = TITLES.find(([re]) => re.test(loc.pathname))?.[1];
     document.title = t ? `${t} · Sillage` : 'Sillage';
@@ -61,7 +67,10 @@ function Shell() {
   return (
     <div className="shell">
       <nav className="nav" aria-label="Main">
-        <span className="brand">Sillage</span>
+        <span className="brand">
+          Sillage
+          <ThemeToggle />
+        </span>
         {NAV.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end}>
             <Icon name={n.icon} />
@@ -73,27 +82,30 @@ function Shell() {
         </div>
       </nav>
       <main className="main" id="main">
-        <Routes>
-          <Route path="/" element={<TodayScreen />} />
-          <Route path="/shelf" element={<ShelfScreen />} />
-          <Route path="/shelf/new" element={<FragranceFormScreen />} />
-          <Route path="/f/:id" element={<FragranceDetailScreen />} />
-          <Route path="/f/:id/edit" element={<FragranceFormScreen />} />
-          <Route path="/spin" element={<SpinScreen />} />
-          <Route path="/journal" element={<JournalScreen />} />
-          <Route path="/settings" element={<SettingsScreen />} />
-          <Route
-            path="*"
-            element={
-              <div className="empty">
-                <h2>Page not found</h2>
-                <Link to="/" className="btn">
-                  Go to Today
-                </Link>
-              </div>
-            }
-          />
-        </Routes>
+        {/* keyed by path, so each screen plays its entrance */}
+        <div className="page" key={loc.pathname}>
+          <Routes>
+            <Route path="/" element={<TodayScreen />} />
+            <Route path="/shelf" element={<ShelfScreen />} />
+            <Route path="/shelf/new" element={<FragranceFormScreen />} />
+            <Route path="/f/:id" element={<FragranceDetailScreen />} />
+            <Route path="/f/:id/edit" element={<FragranceFormScreen />} />
+            <Route path="/spin" element={<SpinScreen />} />
+            <Route path="/journal" element={<JournalScreen />} />
+            <Route path="/settings" element={<SettingsScreen />} />
+            <Route
+              path="*"
+              element={
+                <div className="empty">
+                  <h2>Page not found</h2>
+                  <Link to="/" className="btn">
+                    Go to Today
+                  </Link>
+                </div>
+              }
+            />
+          </Routes>
+        </div>
       </main>
     </div>
   );

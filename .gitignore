@@ -9,3 +9,7 @@ playwright-report
 .pgtest
 *.log
 dist-cloudtest
+# Supabase CLI state (project link, pooler address): machine-local
+supabase/.temp/
+supabase/**/.temp/
+.branches/

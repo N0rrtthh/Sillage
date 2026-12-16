@@ -69,7 +69,7 @@ export interface Fragrance extends SyncMeta {
   release_year: number | null;
   /** The current photo (a row in the local `photos` table and, when syncing, a file in Storage). */
   photo_id: string | null;
-  /** Attribution for a photo that came from a catalogue, e.g. "Open Beauty Facts contributors, CC BY-SA 3.0". */
+  /** Attribution for a photo that came from a catalogue, e.g. "Fragrantica, via your perfume database". */
   photo_credit: string | null;
   /** Where that photo came from (https), for the credit link. */
   photo_source: string | null;

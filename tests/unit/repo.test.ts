@@ -156,7 +156,7 @@ describe('repo', () => {
         bytes(1, 2),
         'image/webp',
         'Open Beauty Facts contributors, CC BY-SA 3.0',
-        'https://world.openbeautyfacts.org/product/1',
+        'https://www.fragrantica.com/perfume/Hermes/Terre-d-Hermes-17.html',
       );
       let f = (await r.db.fragrances.get(id))!;
       expect(f).toMatchObject({ photo_id: p1, photo_credit: 'Open Beauty Facts contributors, CC BY-SA 3.0', dirty: 1 });
@@ -191,7 +191,7 @@ describe('repo', () => {
       const r = fresh();
       const a = await r.createFragrance(input('A'));
       await r.createFragrance(input('B'));
-      await r.setPhoto(a, bytes(10, 20, 30), 'image/webp', 'Fragella', null);
+      await r.setPhoto(a, bytes(10, 20, 30), 'image/webp', 'Fragrantica, via your perfume database', null);
       const file = JSON.parse(JSON.stringify(await r.exportAll()));
       expect(file.photos).toHaveLength(1);
 
@@ -201,7 +201,7 @@ describe('repo', () => {
       const fa = (await other.db.fragrances.toArray()).find((f) => f.name === 'A')!;
       const fb = (await other.db.fragrances.toArray()).find((f) => f.name === 'B')!;
       expect(fb.photo_id).toBeNull();
-      expect(fa.photo_credit).toBe('Fragella');
+      expect(fa.photo_credit).toBe('Fragrantica, via your perfume database');
       const photo = (await other.db.photos.get(fa.photo_id!))!;
       expect(new Uint8Array(photo.bytes)).toEqual(new Uint8Array([10, 20, 30]));
       expect(photo).toMatchObject({ fragrance_id: fa.id, uploaded: 0 });

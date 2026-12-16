@@ -68,7 +68,7 @@ describe('photos: storage bucket, policies and sync', () => {
       bytes(1, 2, 3),
       'image/webp',
       'Open Beauty Facts contributors, CC BY-SA 3.0',
-      'https://world.openbeautyfacts.org/product/1',
+      'https://www.fragrantica.com/perfume/Hermes/Terre-d-Hermes-17.html',
     );
     const up = await a.sync();
     expect(up.photosUp).toBe(1);
@@ -180,6 +180,6 @@ describe('photos: storage bucket, policies and sync', () => {
       );
     await expect(insert('http://insecure.example/x.jpg')).rejects.toMatchObject({ code: '23514' });
     await expect(insert('javascript:alert(1)')).rejects.toMatchObject({ code: '23514' });
-    await insert('https://images.openbeautyfacts.org/x.jpg');
+    await insert('https://fimgs.net/mdimg/perfume/x.jpg');
   });
 });

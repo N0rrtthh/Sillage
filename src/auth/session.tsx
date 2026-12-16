@@ -36,6 +36,13 @@ async function need(): Promise<SupabaseClient> {
   return (await loadSupabase()).supabase;
 }
 
+/** The signed-in user's current access token (refreshed if needed), for calling PerfumAPI. */
+export async function getAccessToken(): Promise<string | null> {
+  if (!cloudConfigured) return null;
+  const { data } = await (await need()).auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
 function friendly(e: { message: string; status?: number; code?: string }): Error {
   if (e.status === 0 || /fetch|network/i.test(e.message)) return new Error('Can’t reach the server. Check your connection.');
   if (/invalid login credentials/i.test(e.message)) return new Error('That email and password don’t match.');

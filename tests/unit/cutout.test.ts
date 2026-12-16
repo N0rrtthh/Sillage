@@ -42,7 +42,7 @@ describe('background removal', () => {
   it('finds a white backdrop and removes it around a bottle', () => {
     const img = image(80, 100, (x, y) => noisy(inRect(x, y, 25, 20, 55, 90) ? WINE : WHITE, x, y));
     const cut = cutout(img, { tolerance: DEFAULT_TOLERANCE });
-    expect(colorDistance(...cut.background, ...WHITE)).toBeLessThan(2);
+    expect(colorDistance(...cut.background!, ...WHITE)).toBeLessThan(2);
     expect(cut.borderAgreement).toBeGreaterThan(0.95);
     expect(share(img, cut.alpha, [0, 0, 80, 18], (v) => v === 0)).toBe(1); // backdrop above
     expect(share(img, cut.alpha, [27, 22, 53, 88], (v) => v === 255)).toBe(1); // inside the bottle

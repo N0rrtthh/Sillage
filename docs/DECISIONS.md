@@ -7,7 +7,7 @@ The data is small (hundreds of fragrances, thousands of wears) and personal, and
 ## Data model
 
 - **Fragrance** is the scent. **Holding** is one bottle, decant or sample: acquired and released dates, how, price. **Wear** is one day worn. **Relation** links two fragrances.
-- Status isn't stored, it's derived: *collection* if any holding is open, *previously owned* if all holdings are closed, *wishlist* if flagged, otherwise untracked. Ownership history therefore can't disagree with status.
+- Status isn't stored, it's derived: _collection_ if any holding is open, _previously owned_ if all holdings are closed, _wishlist_ if flagged, otherwise untracked. Ownership history therefore can't disagree with status.
 - Deletes are soft (`deleted_at`) so they sync as tombstones and can be undone exactly. Deleting a fragrance cascades to its holdings, wears and relations; undo restores exactly that set.
 - Relation ids are deterministic (SHA-256 of user, kind and canonical endpoints, formatted as a UUIDv8). Endpoint order is canonical for symmetric kinds. Two devices adding the same link offline converge on one row, and re-adding revives a deleted one.
 - Import gives every row a new id, so importing the same backup twice duplicates it rather than corrupting it.
@@ -51,32 +51,35 @@ The roulette takes softmax odds over those scores with a user-set temperature, a
 - **Storage.** Photos live in their own Dexie table (`photos`, schema v2) as an `ArrayBuffer` plus a MIME type, not a `Blob`: buffers survive IndexedDB in every engine and in fake-indexeddb for tests. The fragrance row only carries `photo_id`, `photo_credit` and `photo_source`, so photos never slow down list queries or row sync.
 - **Immutable files.** Each saved photo gets a new id. Replacing a photo changes the row (which syncs with last-writer-wins like any field) and leaves the old file to be deleted. There's no file-level conflict to resolve: whichever row wins names the file to show.
 - **Sync.** Files go to a private Supabase Storage bucket `photos` at `<user_id>/<photo_id>`. Storage policies check that the first folder is `auth.uid()`, so no one can read or write another account's files. The bucket limits size (3 MB) and type (WebP, PNG, JPEG). Each sync uploads pending files **before** pushing rows, so another device never sees a row whose file isn't there yet; then it pulls rows, then downloads missing files and drops local files no row references. Deletes of uploaded files are queued and retried. A file the server refuses is counted as rejected and doesn't stop the rest.
-- **Size.** Images are decoded to at most 900 px, cut out, cropped to the bottle and saved at 800 px as WebP (PNG where WebP encoding isn't supported), typically 30–150 KB.
+- **Size and quality.** Images are decoded to at most 1200 px, cut out, cropped to the bottle and saved as **lossless** WebP with libwebp compiled to WebAssembly (`@jsquash/webp`, so Safari, which can't encode WebP, gets the same file). Lossless means no quality is traded for space; it's still far smaller than PNG. Measured: Fragrantica shots 54–87 KB, phone-sized busy photos 70–490 KB. A file over the bucket's 3 MB limit is scaled down in 15% steps rather than compressed lossily.
 - **Backups** carry photos as base64. Older backups without photos still import.
 
 ## Background removal
 
-On the device, with no model download and no server: a cut-out service would need an account and would see the user's photos, and an ML model would add megabytes to an offline app.
+On the device, with no server: a cut-out service would need an account and would see the user's photos. Two methods, chosen automatically:
 
-Product photos usually have a plain backdrop, so the algorithm is:
+**Plain backdrop** (product shots):
 
 1. Take the most common colour around the image border (in coarse colour buckets) as the backdrop, and measure how much of the border agrees with it.
 2. Flood-fill from every border pixel that matches it, using a perceptual colour distance (redmean) with a tolerance. A per-step limit stops the fill from leaking across soft gradients into the bottle.
-3. Taps add extra seeds, for backdrop trapped between the bottle and its cap or for a second backdrop colour.
-4. On the edge, alpha comes from where each pixel sits between the backdrop and the nearest bottle pixel, and the backdrop colour is un-blended out of it, so there's no white halo.
+3. On the edge, alpha comes from where each pixel sits between the backdrop and the nearest bottle pixel, and the backdrop colour is un-blended out of it, so there's no white halo.
 
-Auto-fetched photos are only cut out when the result looks right: at least 60% of the border agrees on one colour and between 5% and 92% of the image was removed. Otherwise the photo is kept as it is. The editor shows the result on a checkerboard and lets you change the tolerance, tap to remove more, undo taps or turn removal off.
+It's used when at least 60% of the border agrees on one colour and between 5% and 92% of the image is removed.
 
-This is weaker than an ML matting model on busy backgrounds (a bottle held in a hand, a shop shelf). That's a deliberate trade-off for privacy, size and offline use.
+**Smart**, for everything else: U²-NetP, a 4.6 MB salient-object network (Apache 2.0), run with ONNX Runtime Web on one WebAssembly thread (more threads need cross-origin isolation, which GitHub Pages can't turn on). Its 320×320 map is stretched, scaled up, its edge tightened with a smoothstep, and specks under a tenth of the largest piece are dropped.
+
+Why this pairing, from a comparison on 7 Fragrantica shots and 6 real-world photos (Wikimedia Commons) of U²-NetP (4.6 MB), silueta (44 MB) and IS-Net general (179 MB): every network lost the body of the black Black Opium bottle on white and kept only its label, which the backdrop fill gets exactly right. On busy photos U²-NetP did best of the three (it dropped a box, a plinth and a room that the bigger ones kept), at a fraction of the size and time. Its weak spot is a chrome cap against the top edge, hence the "bring back" brush. Trying to shrink silueta with dynamic quantisation didn't work (its layers are all convolutions, which that method skips), and its run time would be 20–30 s on a phone.
+
+The runtime (15 MB, about 4 MB compressed) and model aren't precached: they're cached by the service worker the first time a photo needs them, so most visitors never download them and after the first use they work offline. Measured: about 4.5 s in desktop Chrome and 10.6 s on the Android emulator for the first photo, model load included.
+
+In the editor, taps remove the similar-coloured region around them (both methods), and a drag in "bring back" mode restores a soft-edged brush stroke. Undo takes back a whole stroke. Saving uses the current settings, not the debounced preview.
 
 ## Fragrance catalogue
 
-- **Fragrantica is not used.** It has no public API, its terms forbid scraping, and it actively blocks it. A scraper would be fragile and against their terms.
-- **Open Beauty Facts** is the default: open data, no key, CORS-enabled, images under CC BY-SA 3.0. The credit and product link are stored with the photo and shown under it. It mixes in every cosmetic, so results are filtered to items categorised or named as perfume (uncategorised items are kept, since many real perfumes have no category yet). Product names are cleaned: the house prefix, sizes and trailing concentrations are removed, and all-lowercase names are title-cased.
-- **Fragella** is optional, with the user's own API key, sent only to Fragella from the device. It adds niche houses, notes, accords, seasons and occasions. Its results come first.
-- **Suggestions** search after 350 ms of typing and at least 3 letters, with results cached per session. Picking one fills only empty fields, so it never overwrites what the user typed. The photo for a picked suggestion is fetched and processed in the background; a late result for an earlier pick is ignored.
-- **"Find photos for my shelf"** searches one fragrance every 6.5 seconds to stay under Open Beauty Facts' rate limit. It only uses a photo when name and house match closely (`bestPhotoMatch`) and can be stopped.
-- **Fetching images.** On the web the browser enforces CORS, so a pasted link from a site that doesn't allow it can't be read; the app says so and suggests saving the picture. In the Android app, images are fetched through Capacitor's native HTTP, which has no CORS restriction. Responses must be an image and at most 15 MB.
+- **One source: your perfume database.** Open Beauty Facts and Fragella were removed at your request. A Fragella key saved by an earlier version is erased at startup.
+- **Suggestions** search after 350 ms of typing and at least 3 letters, with results cached per session. Every word must match the name or the house; ties keep the database's order (most voted first). Picking one fills only empty fields, so it never overwrites what the user typed. The photo for a picked suggestion is fetched and processed in the background; a late result for an earlier pick is ignored.
+- **"Find photos for my shelf"** searches one fragrance every 0.25 s (it's your own database). It only uses a photo when name and house match closely (`bestPhotoMatch`) and can be stopped.
+- **Fetching images.** On the web the browser enforces CORS. Fragrantica's image host sends no CORS header, so its pictures go through `photo-proxy`, an Edge Function on your project that relays only that host (https only, no credentials or ports in the URL, redirects re-checked, images only, 15 MB cap). A pasted link from another site that doesn't allow CORS can't be read; the app says so and suggests saving the picture. In the Android app, images are fetched through Capacitor's native HTTP, which has no CORS restriction. Responses must be an image and at most 15 MB.
 
 ## Android
 
@@ -96,5 +99,19 @@ The base path comes from `GITHUB_REPOSITORY` at build time. The service worker's
 - Domain logic and the repository are unit-tested with fake-indexeddb.
 - The migration is tested against **real PostgreSQL** with RLS on, through an `auth.uid()` stub that reads `request.jwt.claims` the way Supabase does. Two simulated devices sync through it. A mutation test confirmed that turning off the conflict guard makes tests fail.
 - End to end, the production bundle runs in real Chrome at desktop and phone sizes. Every test fails on any console error.
-- Photos: background removal is unit-tested on synthetic images: a white backdrop, a shadow gradient, a pale bottle with a white label, a busy image, tolerance, tap-only seeds, soft edges without a halo, and an already transparent PNG. Catalogue parsing is unit-tested on recorded reply shapes. The storage bucket and its policies are tested on real PostgreSQL through a `storage` schema stub that mirrors Supabase's. In e2e, the catalogues are mocked with `page.route` (JSON plus a generated PNG), so the tests are deterministic and don't depend on a third-party service. The tests check that the saved image really has transparent corners and an opaque bottle.
+- Photos: background removal is unit-tested on synthetic images: a white backdrop, a shadow gradient, a pale bottle with a white label, a busy image, tolerance, tap-only seeds, soft edges without a halo, and an already transparent PNG. The smart remover's pure steps (network input, mask clean-up), the method choice, brush and taps are unit-tested; the network itself runs in e2e on a real photo (`e2e/fixtures/perfume-glass-bottle.jpg`, CC BY-SA 4.0) and must leave transparent corners and an opaque bottle. The photo relay's handler is unit-tested (allowed hosts, redirects, sizes, preflight). The storage bucket and its policies are tested on real PostgreSQL through a `storage` schema stub that mirrors Supabase's. In e2e, the perfume database and relay are mocked at a fake host (`e2e/fixtures.ts`, used by every test), and a direct read of a Fragrantica picture is refused as the real browser would, so the tests prove the relay is used. They check the saved image is lossless WebP (`VP8L`) with transparent corners and an opaque bottle.
 - A database upgrade test opens a v1 database written by the first release and checks it upgrades in place.
+
+## Your perfume database (PerfumAPI)
+
+- Search reads the `perfumes` table straight from Supabase's REST API, not through PerfumAPI's `/perfumes/search`. It answers without waking the Render server and works from any origin. The publishable key goes only in `apikey`; a Bearer header is sent only to PerfumAPI, with the user's session token.
+- Each word must match the name or the brand (`and=(or(name.ilike…,brand.ilike…),…)`), with PostgREST's reserved characters removed from the query first. Duplicates (the same perfume scraped twice) drop out.
+- PerfumAPI's `/scrape` takes only a count, not a name, so "fetch a missing perfume" uses `/scrape/url` (a Fragrantica link) or `/scrape/brand` (capped at 20). A wake-up check on `/health` decides whether to show "waking" (Render's free tier sleeps).
+- Fragrantica titles ("Sauvage Dior for men") are cleaned to the name alone, notes are lowercased and de-duplicated, and the family is read from the description ("is a Amber Floral fragrance" → amber).
+- On Android all PerfumAPI calls go through CapacitorHttp, so they work whatever the server's CORS list says.
+
+## Look and feel
+
+- Theme: `data-theme` on `<html>` overrides `prefers-color-scheme`; tokens use `light-dark()`. An inline script sets it before first paint, so a reload never flashes the wrong theme. The switch uses the View Transitions API (a circle from the tap point) where available and a short cross-fade elsewhere. `theme-color` metas and Android's status bar icons follow.
+- Launch screen: inline in `index.html` so it paints before any JavaScript. It's held for at least 1.5 s on the first launch of a session (so the animation reads) and 0.45 s after that, then removed once the shelf has loaded, with a 6 s fallback.
+- Motion is CSS only (no animation library): page entrance keyed by route, staggered list items, `@starting-style` for sheets, skeletons in place of "Loading…" text. `prefers-reduced-motion` turns it all off, and the functional e2e suite runs that way, so animations can't make tests flaky; `e2e/motion.spec.ts` runs with motion on.

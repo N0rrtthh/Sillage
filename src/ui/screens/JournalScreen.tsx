@@ -9,6 +9,7 @@ import { WearSheet } from '../components/EditSheets';
 import { Stars } from '../components/Fields';
 import { Icon } from '../components/Icon';
 import { useLibrary, useToday } from '../library';
+import { Skeleton } from '../components/Skeleton';
 
 const PAGE = 120;
 
@@ -48,7 +49,7 @@ export function JournalScreen() {
     return [...m.entries()];
   }, [sorted, limit]);
 
-  if (!lib) return <div className="loading">Loading…</div>;
+  if (!lib) return <Skeleton />;
   const top = stats.top ? lib.byId.get(stats.top) : undefined;
 
   return (

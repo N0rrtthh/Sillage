@@ -21,6 +21,8 @@ import { FragranceArt } from '../components/FragranceArt';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toast';
 import { startOfLocalDay, useLibrary, usePref, useSeason, useToday } from '../library';
+import { Skeleton } from '../components/Skeleton';
+import { ThemeToggle } from '../components/ThemeToggle';
 
 interface StoredPicks {
   date: string;
@@ -83,7 +85,7 @@ export function TodayScreen() {
     void repo.pruneSuggestions();
   }, []);
 
-  if (!lib || !picks || !ctx) return <div className="loading">Opening your shelf…</div>;
+  if (!lib || !picks || !ctx) return <Skeleton variant="today" label="Opening your shelf…" />;
 
   const wornToday = new Set(lib.wears.filter((w) => w.worn_on === today).map((w) => w.fragrance_id));
   const dust = gatheringDust(lib.collection, lib.wearsBy, today).filter((d) => !picks.some((p) => p.fragrance.id === d.fragrance.id));
@@ -123,9 +125,12 @@ export function TodayScreen() {
   return (
     <>
       <div className="context-row">
-        <p className="dateline">
-          {weekdayOf(today)} {formatDate(today, false)} · {SEASON_LABEL[season]}
-        </p>
+        <div className="dateline-row">
+          <p className="dateline">
+            {weekdayOf(today)} {formatDate(today, false)} · {SEASON_LABEL[season]}
+          </p>
+          <ThemeToggle className="mobile-only" />
+        </div>
         <h1>{hero ? 'Today, wear' : 'Your shelf awaits'}</h1>
         {lib.collection.length > 0 ? (
           <div className="chips scroll" role="group" aria-label="Occasion">

@@ -45,6 +45,16 @@ export default defineConfig(({ mode }) => {
           // must be the precached URL under the base, or the worker fails to install on a subpath
           navigateFallback: `${base}index.html`,
           cleanupOutdatedCaches: true,
+          // The smart background remover (runtime ~15 MB, model 4.6 MB) and the WebP encoder are
+          // too big to precache for everyone: they download the first time a photo needs them,
+          // then stay cached, so they work offline from then on.
+          runtimeCaching: [
+            {
+              urlPattern: /\/(?:models\/[^/]+\.onnx|assets\/[^/]+\.wasm)$/,
+              handler: 'CacheFirst',
+              options: { cacheName: 'sillage-engines', expiration: { maxEntries: 12 } },
+            },
+          ],
         },
         devOptions: { enabled: false },
       }),
@@ -67,5 +77,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: { port: 5173, strictPort: true },
+    // both load their WebAssembly next to their own files; pre-bundling would break those paths
+    optimizeDeps: { exclude: ['onnxruntime-web', '@jsquash/webp'] },
   };
 });
