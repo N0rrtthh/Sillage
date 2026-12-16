@@ -73,7 +73,7 @@ export function isCleanBackdropCut(cut: Cutout): boolean {
 }
 
 /** A smart cut is trusted when it kept something and removed something. */
-export function isPlausibleSmartCut(cut: Cutout): boolean {
+function isPlausibleSmartCut(cut: Cutout): boolean {
   return cut.bbox !== null && cut.removed > 0.03 && cut.removed < 0.97;
 }
 

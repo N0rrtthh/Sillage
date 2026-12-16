@@ -128,13 +128,6 @@ export type SyncedTable = 'fragrances' | 'holdings' | 'wears' | 'relations';
 /** Push order matters: children reference fragrances through foreign keys. */
 export const SYNCED_TABLES: readonly SyncedTable[] = ['fragrances', 'holdings', 'wears', 'relations'];
 
-export interface RowByTable {
-  fragrances: Fragrance;
-  holdings: Holding;
-  wears: Wear;
-  relations: Relation;
-}
-
 export type Local<T> = T & LocalMeta;
 
 export interface SuggestionEvent {

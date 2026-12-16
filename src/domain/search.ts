@@ -5,7 +5,7 @@ export function normalize(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-export function haystack(f: Fragrance): string {
+function haystack(f: Fragrance): string {
   return normalize(
     [
       f.name,

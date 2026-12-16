@@ -171,6 +171,24 @@ describe('fetching new perfumes through PerfumAPI', () => {
     vi.restoreAllMocks();
     reply(500, { detail: 'Fragrantica blocked the request' });
     await expect(scrapeByUrl(ROW.perfume_url, 't', () => undefined, undefined, API)).rejects.toThrow(/\(500\): Fragrantica blocked/);
+    // PerfumAPI's real replies when its scrape fails: 200, a status word and no perfumes
+    vi.restoreAllMocks();
+    const failed = `Failed to scrape perfume from URL: ${ROW.perfume_url}`;
+    reply(200, { status: 'error', message: failed, scraped_count: 0, inserted_count: 0, perfumes: [] });
+    await expect(scrapeByUrl(ROW.perfume_url, 't', () => undefined, undefined, API)).rejects.toThrow(`couldn’t scrape it: ${failed}`);
+    vi.restoreAllMocks();
+    reply(200, {
+      status: 'warning',
+      message: "No perfumes were scraped for brand 'Dior'",
+      scraped_count: 0,
+      inserted_count: 0,
+      perfumes: [],
+    });
+    await expect(scrapeBrand('Dior', 3, 't', () => undefined, undefined, API)).rejects.toThrow("No perfumes were scraped for brand 'Dior'");
+    // a warning that still brought perfumes back is a result, not an error
+    vi.restoreAllMocks();
+    reply(200, { status: 'warning', message: 'Some were skipped', scraped_count: 1, inserted_count: 1, perfumes: [ROW] });
+    expect(await scrapeBrand('Dior', 3, 't', () => undefined, undefined, API)).toHaveLength(1);
   });
 
   it('explains when the browser can’t reach the server', async () => {

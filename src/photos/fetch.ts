@@ -8,7 +8,7 @@ const MAX_DOWNLOAD = 15 * 1024 * 1024;
 const RELAYED = /^https:\/\/([a-z0-9-]+\.)*fimgs\.net\//i;
 
 /** The relay address for a picture that needs it, when the build has Supabase. */
-export function relayUrl(url: string): string | null {
+function relayUrl(url: string): string | null {
   if (!perfumeDbConfig || !RELAYED.test(url)) return null;
   return `${perfumeDbConfig.url}/functions/v1/photo-proxy?${new URLSearchParams({ url })}`;
 }

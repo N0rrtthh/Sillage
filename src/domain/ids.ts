@@ -34,8 +34,3 @@ export async function relationId(fromId: string, toId: string, kind: RelationKin
   const digest = await crypto.subtle.digest('SHA-256', data);
   return toUuid(new Uint8Array(digest));
 }
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export function isUuid(s: unknown): s is string {
-  return typeof s === 'string' && UUID_RE.test(s);
-}

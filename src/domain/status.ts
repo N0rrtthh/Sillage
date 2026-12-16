@@ -17,14 +17,3 @@ export function openFormats(fragranceId: string, holdings: readonly Holding[]): 
   for (const h of holdings) if (h.fragrance_id === fragranceId && isOpen(h)) s.add(h.format);
   return s;
 }
-
-export function groupBy<T, K extends string>(rows: readonly T[], key: (r: T) => K): Map<K, T[]> {
-  const m = new Map<K, T[]>();
-  for (const r of rows) {
-    const k = key(r);
-    const list = m.get(k);
-    if (list) list.push(r);
-    else m.set(k, [r]);
-  }
-  return m;
-}

@@ -13,3 +13,5 @@ dist-cloudtest
 supabase/.temp/
 supabase/**/.temp/
 .branches/
+# local editor and agent settings
+.claude/
