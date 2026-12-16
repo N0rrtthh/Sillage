@@ -41,12 +41,24 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Check the Supabase settings
+        env:
+          URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
+          KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "::warning title=No Supabase settings::VITE_SUPABASE_URL or VITE_SUPABASE_PUBLISHABLE_KEY is empty, so this site is built without sync, suggestions or scraping. Add both as repository Variables (not environment ones)."
+          else
+            echo "Supabase settings found for $URL"
+          fi
+
       - name: Build
         run: npm run build
         env:
           GITHUB_PAGES: true
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          # Repository Variables or Secrets (Settings → Secrets and variables → Actions), not environment-scoped ones
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
 
       - name: SPA fallback
         run: cp dist/index.html dist/404.html
