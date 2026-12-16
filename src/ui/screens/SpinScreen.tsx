@@ -12,7 +12,7 @@ import { Bottle } from '../components/Bottle';
 import { FragranceArt } from '../components/FragranceArt';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toast';
-import { startOfLocalDay, useLibrary, usePref, useSeason, useToday } from '../library';
+import { startOfLocalDay, useDayPart, useLibrary, usePref, useSeason, useToday } from '../library';
 import { Skeleton } from '../components/Skeleton';
 
 const ROW = 72;
@@ -26,6 +26,7 @@ export function SpinScreen() {
   const lib = useLibrary();
   const today = useToday();
   const { season } = useSeason(today);
+  const dayPart = useDayPart();
   const [occasion, setOccasion] = usePref<Occasion | null>('occasion', null);
   const [opts, setOpts] = usePref<RouletteOptions>('roulette', DEFAULT_ROULETTE);
   const suggestions = useLiveQuery(() => db.suggestions.toArray(), []);
@@ -45,13 +46,14 @@ export function SpinScreen() {
       startOfToday: startOfLocalDay(today),
       season,
       occasion,
+      dayPart,
       wearsByFragrance: lib.wearsBy,
       suggestionsByFragrance: indexSuggestions(suggestions),
     };
     return rouletteOdds(lib.collection, lib.formatsById, ctx, options);
     // options is rebuilt each render from opts
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lib, suggestions, today, season, occasion, opts]);
+  }, [lib, suggestions, today, season, occasion, dayPart, opts]);
 
   // If filters change after a spin, the old result may no longer qualify.
   useEffect(() => {

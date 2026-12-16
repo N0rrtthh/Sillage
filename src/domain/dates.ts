@@ -6,6 +6,31 @@ function pad(n: number): string {
   return n < 10 ? `0${n}` : String(n);
 }
 
+export type DayPart = 'day' | 'night';
+/** Day runs from 06:00 to 17:59 on the device's clock; evening and night count as night. */
+export const DAY_STARTS = 6;
+export const NIGHT_STARTS = 18;
+
+/** Day or night, by the device's local time. */
+export function dayPartOf(d: Date = new Date()): DayPart {
+  const h = d.getHours();
+  return h >= DAY_STARTS && h < NIGHT_STARTS ? 'day' : 'night';
+}
+
+/** Milliseconds until the next switch between day and night, in local time. */
+export function msToNextDayPart(d: Date = new Date()): number {
+  const h = d.getHours();
+  const next = new Date(d);
+  next.setMinutes(0, 0, 0);
+  if (h < DAY_STARTS) next.setHours(DAY_STARTS);
+  else if (h < NIGHT_STARTS) next.setHours(NIGHT_STARTS);
+  else {
+    next.setDate(next.getDate() + 1);
+    next.setHours(DAY_STARTS);
+  }
+  return next.getTime() - d.getTime();
+}
+
 /** The local calendar date as YYYY-MM-DD (never toISOString, which is UTC). */
 export function localDate(d: Date = new Date()): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

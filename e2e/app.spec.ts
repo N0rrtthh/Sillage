@@ -323,3 +323,31 @@ test('the remaining controls: wishlist, rating, reopen and edit ownership, hemis
   // a local-only build never downloads the cloud client
   expect(requests.filter((u) => /supabase/.test(u))).toEqual([]);
 });
+
+test('suggestions follow the time on the device: day picks, then night picks', async ({ page }) => {
+  const shelf = backup([
+    { name: 'Office Citrus', house: 'Day House', family: 'citrus', occasions: ['work', 'daily'] },
+    { name: 'Midnight Amber', house: 'Night House', family: 'amber', occasions: ['evening', 'date'] },
+  ]);
+  const hero = page.getByRole('article', { name: 'Top suggestion' });
+
+  const morning = new Date();
+  morning.setHours(10, 0, 0, 0);
+  await page.clock.setFixedTime(morning);
+  await importBackup(page, shelf);
+  await page.goto('./');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Today, wear');
+  await expect(page.locator('.dateline')).toContainText('Daytime');
+  await expect(hero.getByRole('heading', { level: 2 })).toHaveText('Office Citrus');
+  await expect(hero).toContainText('Easy to wear by day');
+
+  // the same day, after 18:00: the morning's picks give way to night ones
+  const evening = new Date(morning);
+  evening.setHours(21, 0, 0, 0);
+  await page.clock.setFixedTime(evening);
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tonight, wear');
+  await expect(page.locator('.dateline')).toContainText('Night');
+  await expect(hero.getByRole('heading', { level: 2 })).toHaveText('Midnight Amber');
+  await expect(hero).toContainText('Made for the evening');
+});

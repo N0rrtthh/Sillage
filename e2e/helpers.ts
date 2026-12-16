@@ -23,6 +23,7 @@ interface Seed {
   house: string;
   family?: string | null;
   seasons?: string[];
+  occasions?: string[];
   notes?: string[];
   rating?: number | null;
   wishlist?: boolean;
@@ -44,7 +45,7 @@ export function backup(seeds: Seed[]) {
     notes_heart: [],
     notes_base: s.notes ?? [],
     seasons: s.seasons ?? [],
-    occasions: [],
+    occasions: s.occasions ?? [],
     rating: s.rating ?? null,
     wishlist: s.wishlist ?? false,
     personal_notes: '',

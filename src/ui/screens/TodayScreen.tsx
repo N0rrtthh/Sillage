@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getMeta, setMeta } from '../../db/db';
 import { repo } from '../../db/repo';
-import { formatDate, relativeDays, weekdayOf } from '../../domain/dates';
-import { CONCENTRATION_SHORT, FAMILY_COLOR, OCCASION_LABEL, SEASON_LABEL } from '../../domain/labels';
+import { formatDate, relativeDays, weekdayOf, type DayPart } from '../../domain/dates';
+import { CONCENTRATION_SHORT, DAY_PART_LABEL, FAMILY_COLOR, OCCASION_LABEL, SEASON_LABEL } from '../../domain/labels';
 import {
   gatheringDust,
   indexSuggestions,
@@ -20,13 +20,15 @@ import { Bottle } from '../components/Bottle';
 import { FragranceArt } from '../components/FragranceArt';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toast';
-import { startOfLocalDay, useLibrary, usePref, useSeason, useToday } from '../library';
+import { startOfLocalDay, useDayPart, useLibrary, usePref, useSeason, useToday } from '../library';
 import { Skeleton } from '../components/Skeleton';
 import { ThemeToggle } from '../components/ThemeToggle';
 
 interface StoredPicks {
   date: string;
   occasion: Occasion | null;
+  /** picks made by day are drawn again at night, and the other way round */
+  dayPart?: DayPart;
   ids: string[];
 }
 
@@ -34,6 +36,7 @@ export function TodayScreen() {
   const lib = useLibrary();
   const today = useToday();
   const { season } = useSeason(today);
+  const dayPart = useDayPart();
   const [occasion, setOccasion] = usePref<Occasion | null>('occasion', null);
   const suggestions = useLiveQuery(() => db.suggestions.toArray(), []);
   const stored = useLiveQuery(() => getMeta<StoredPicks | null>('today:picks', null), []);
@@ -47,17 +50,18 @@ export function TodayScreen() {
       startOfToday: startOfLocalDay(today),
       season,
       occasion,
+      dayPart,
       wearsByFragrance: lib.wearsBy,
       suggestionsByFragrance: indexSuggestions(suggestions),
     };
-  }, [lib, suggestions, today, season, occasion]);
+  }, [lib, suggestions, today, season, occasion, dayPart]);
 
-  // Picks stay stable for the day (and occasion); new ones are drawn the next
-  // day, or when you ask for others. What was shown is remembered so tomorrow
+  // Picks stay stable for the day or night (and occasion); new ones are drawn when
+  // night falls, the next day, or when you ask for others. What was shown is remembered so tomorrow
   // offers something different.
   const picks: Scored[] | null = useMemo(() => {
     if (!lib || !ctx || stored === undefined) return null;
-    if (stored && stored.date === today && stored.occasion === occasion) {
+    if (stored && stored.date === today && stored.occasion === occasion && stored.dayPart === dayPart) {
       const kept = stored.ids.map((id) => lib.byId.get(id)).filter((f) => f && lib.statusById.get(f.id) === 'collection');
       if (kept.length === stored.ids.length && kept.length > 0) return kept.map((f) => scoreFragrance(f!, ctx));
     }
@@ -68,18 +72,19 @@ export function TodayScreen() {
         .map((e) => e.fragrance_id),
     );
     return pickForToday(lib.collection, ctx, 3, skippedToday);
-  }, [lib, ctx, stored, today, occasion, suggestions]);
+  }, [lib, ctx, stored, today, occasion, dayPart, suggestions]);
 
   useEffect(() => {
     if (!picks || stored === undefined) return;
     const ids = picks.map((p) => p.fragrance.id);
-    const same = stored && stored.date === today && stored.occasion === occasion && stored.ids.join() === ids.join();
+    const same =
+      stored && stored.date === today && stored.occasion === occasion && stored.dayPart === dayPart && stored.ids.join() === ids.join();
     if (same || ids.length === 0) return;
     void (async () => {
-      await setMeta('today:picks', { date: today, occasion, ids } satisfies StoredPicks);
+      await setMeta('today:picks', { date: today, occasion, dayPart, ids } satisfies StoredPicks);
       await repo.logSuggestions(ids, 'today', 'shown');
     })();
-  }, [picks, stored, today, occasion]);
+  }, [picks, stored, today, occasion, dayPart]);
 
   useEffect(() => {
     void repo.pruneSuggestions();
@@ -127,11 +132,11 @@ export function TodayScreen() {
       <div className="context-row">
         <div className="dateline-row">
           <p className="dateline">
-            {weekdayOf(today)} {formatDate(today, false)} · {SEASON_LABEL[season]}
+            {weekdayOf(today)} {formatDate(today, false)} · {SEASON_LABEL[season]} · {DAY_PART_LABEL[dayPart]}
           </p>
           <ThemeToggle className="mobile-only" />
         </div>
-        <h1>{hero ? 'Today, wear' : 'Your shelf awaits'}</h1>
+        <h1>{hero ? (dayPart === 'night' ? 'Tonight, wear' : 'Today, wear') : 'Your shelf awaits'}</h1>
         {lib.collection.length > 0 ? (
           <div className="chips scroll" role="group" aria-label="Occasion">
             <button type="button" className="chip" aria-pressed={occasion === null} onClick={() => setOccasion(null)}>

@@ -2155,3 +2155,43 @@ p.hint {
   color: var(--ink);
   background: color-mix(in srgb, var(--surface) 35%, transparent);
 }
+
+/* ---------- password with show/hide ---------- */
+.password-input {
+  position: relative;
+}
+.password-input .input {
+  padding-right: 52px;
+}
+.password-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.password-toggle svg {
+  width: 20px;
+  height: 20px;
+}
+.password-toggle:hover,
+.password-toggle[aria-pressed='true'] {
+  color: var(--wine);
+}
+.password-toggle:focus-visible {
+  outline: 2px solid var(--wine);
+  outline-offset: -4px;
+}
+/* Edge adds its own reveal button to password fields; ours replaces it */
+.password-input input::-ms-reveal,
+.password-input input::-ms-clear {
+  display: none;
+}
