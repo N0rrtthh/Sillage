@@ -265,3 +265,46 @@ export function parseOptionalNumber(s: string): number | null | undefined {
   const n = Number(t);
   return Number.isFinite(n) ? n : undefined;
 }
+
+/** A password box with a button that shows or hides what was typed. */
+export function PasswordInput({
+  id,
+  value,
+  onChange,
+  autoComplete,
+  invalid,
+}: {
+  id: string;
+  value: string;
+  onChange: (v: string) => void;
+  autoComplete: 'current-password' | 'new-password';
+  invalid?: boolean;
+}) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="password-input">
+      <input
+        id={id}
+        className="input"
+        type={shown ? 'text' : 'password'}
+        autoComplete={autoComplete}
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        aria-invalid={invalid || undefined}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <button
+        type="button"
+        className="password-toggle"
+        aria-label={shown ? 'Hide password' : 'Show password'}
+        aria-pressed={shown}
+        aria-controls={id}
+        onClick={() => setShown((v) => !v)}
+      >
+        <Icon name={shown ? 'eyeOff' : 'eye'} />
+      </button>
+    </div>
+  );
+}

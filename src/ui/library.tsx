@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, setMeta } from '../db/db';
-import { localDate, seasonOf } from '../domain/dates';
+import { dayPartOf, localDate, msToNextDayPart, seasonOf, type DayPart } from '../domain/dates';
 import { indexWears } from '../domain/recommend';
 import { openFormats, statusOf } from '../domain/status';
 import type { Fragrance, FragranceStatus, Hemisphere, Holding, HoldingFormat, Relation, Season, Wear } from '../domain/types';
@@ -109,6 +109,21 @@ export function useToday(): string {
     };
   }, [today]);
   return today;
+}
+
+/** Day or night by the device's clock, updated when it changes and when the app comes back. */
+export function useDayPart(): DayPart {
+  const [part, setPart] = useState(() => dayPartOf());
+  useEffect(() => {
+    const check = () => setPart(dayPartOf());
+    const t = setTimeout(check, msToNextDayPart() + 500);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [part]);
+  return part;
 }
 
 export function useSeason(today: string): { season: Season; hemisphere: Hemisphere; setHemisphere: (h: Hemisphere) => Promise<void> } {

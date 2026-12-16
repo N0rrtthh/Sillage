@@ -1,6 +1,6 @@
-import { daysBetween } from './dates';
+import { daysBetween, type DayPart } from './dates';
 import { FAMILY_LABEL, OCCASION_LABEL, SEASON_LABEL } from './labels';
-import type { Fragrance, Occasion, Season, SuggestionEvent, Wear } from './types';
+import type { Family, Fragrance, Occasion, Season, SuggestionEvent, Wear } from './types';
 
 export interface Reason {
   text: string;
@@ -22,6 +22,8 @@ export interface ScoreContext {
   startOfToday: number;
   season: Season;
   occasion: Occasion | null;
+  /** day or night by the device's clock; leave it out to ignore the time */
+  dayPart?: DayPart;
   /** Roulette's "any season" setting */
   ignoreSeason?: boolean;
   wearsByFragrance: ReadonlyMap<string, readonly Wear[]>;
@@ -29,6 +31,23 @@ export interface ScoreContext {
 }
 
 const DAY_MS = 86_400_000;
+
+const NIGHT_OCCASIONS: readonly Occasion[] = ['evening', 'date', 'formal'];
+const DAY_OCCASIONS: readonly Occasion[] = ['daily', 'work', 'casual', 'sport'];
+const NIGHT_FAMILIES: readonly Family[] = ['amber', 'gourmand', 'leather', 'spicy'];
+const DAY_FAMILIES: readonly Family[] = ['citrus', 'fresh', 'aquatic', 'green', 'aromatic'];
+
+/**
+ * How much a fragrance leans towards night (+1) or day (-1), from its occasions and
+ * its family; 0 when they don't say or they balance out.
+ */
+export function nightLean(f: Fragrance): number {
+  let night = f.occasions.filter((o) => NIGHT_OCCASIONS.includes(o)).length;
+  let day = f.occasions.filter((o) => DAY_OCCASIONS.includes(o)).length;
+  if (f.family && NIGHT_FAMILIES.includes(f.family)) night += 1;
+  if (f.family && DAY_FAMILIES.includes(f.family)) day += 1;
+  return night + day === 0 ? 0 : (night - day) / (night + day);
+}
 
 export function indexWears(wears: readonly Wear[]): Map<string, Wear[]> {
   const m = new Map<string, Wear[]>();
@@ -74,6 +93,14 @@ export function scoreFragrance(f: Fragrance, ctx: ScoreContext): Scored {
   if (ctx.occasion) {
     if (f.occasions.includes(ctx.occasion)) add(3, `Good for ${OCCASION_LABEL[ctx.occasion].toLowerCase()}`);
     else if (f.occasions.length > 0) add(-2, `Not usually for ${OCCASION_LABEL[ctx.occasion].toLowerCase()}`);
+  }
+
+  // Time of day, by the device's clock
+  if (ctx.dayPart) {
+    const lean = nightLean(f);
+    const fits = ctx.dayPart === 'night' ? lean : -lean;
+    if (fits >= 0.3) add(2 * fits, ctx.dayPart === 'night' ? 'Made for the evening' : 'Easy to wear by day');
+    else if (fits <= -0.3) add(1.5 * fits, ctx.dayPart === 'night' ? 'More of a daytime scent' : 'Better saved for the evening');
   }
 
   // Your rating

@@ -7,6 +7,7 @@ import { localDate } from '../../domain/dates';
 import { SYNCED_TABLES, type Hemisphere } from '../../domain/types';
 import { syncManager, useSession, useSyncState } from '../../auth/session';
 import { Icon, type IconName } from '../components/Icon';
+import { PasswordInput } from '../components/Fields';
 import { Sheet } from '../components/Sheet';
 import { errorText, useToast } from '../components/Toast';
 import { useLibrary, useSeason, useToday } from '../library';
@@ -270,13 +271,11 @@ function SignInSection() {
             <label htmlFor="auth-password" className="label">
               Password {mode === 'signup' ? <span className="hint">at least 8 characters</span> : null}
             </label>
-            <input
+            <PasswordInput
               id="auth-password"
-              className="input"
-              type="password"
               autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={setPassword}
             />
           </div>
         ) : null}
@@ -330,14 +329,7 @@ function NewPasswordSection() {
           <label htmlFor="new-pw" className="label">
             New password
           </label>
-          <input
-            id="new-pw"
-            className="input"
-            type="password"
-            autoComplete="new-password"
-            value={pw}
-            onChange={(e) => setPw(e.target.value)}
-          />
+          <PasswordInput id="new-pw" autoComplete="new-password" value={pw} onChange={setPw} />
         </div>
         {error ? <p className="error">{error}</p> : null}
         <div className="row" style={{ justifyContent: 'flex-end' }}>

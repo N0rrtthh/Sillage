@@ -9,6 +9,7 @@ import type {
   ReleasedHow,
   Season,
 } from './types';
+import type { DayPart } from './dates';
 
 export const CONCENTRATION_LABEL: Record<Concentration, string> = {
   extrait: 'Extrait',
@@ -65,6 +66,8 @@ export const FAMILY_COLOR: Record<Family | 'none', string> = {
   fruity: '#d0486a',
   none: '#9a8b90',
 };
+
+export const DAY_PART_LABEL: Record<DayPart, string> = { day: 'Daytime', night: 'Night' };
 
 export const SEASON_LABEL: Record<Season, string> = {
   spring: 'Spring',
