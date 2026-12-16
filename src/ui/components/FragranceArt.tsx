@@ -5,7 +5,7 @@ import type { Fragrance } from '../../domain/types';
 import { Bottle } from './Bottle';
 
 /** An object URL for a stored photo, released when the photo changes or the component goes. */
-export function usePhotoUrl(photoId: string | null | undefined): string | null {
+function usePhotoUrl(photoId: string | null | undefined): string | null {
   const photo = useLiveQuery(() => (photoId ? db.photos.get(photoId) : undefined), [photoId]);
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {

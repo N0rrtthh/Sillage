@@ -155,7 +155,8 @@ test('the smart remover cuts a bottle out of a real photo with a busy background
   await expect(dialog.getByRole('button', { name: 'Undo' })).toHaveCount(0);
 
   await dialog.getByRole('button', { name: 'Save photo' }).click();
-  await expect(page.getByText('Photo saved')).toBeVisible();
+  // saving re-runs the cut-out and a lossless encode of a 1200 px photo: seconds, more on a loaded machine
+  await expect(page.getByText('Photo saved')).toBeVisible({ timeout: 20_000 });
   // the shelf and the wall are gone, the bottle stays
   expect(await inspect(page.locator('.detail-head img.photo'))).toEqual({ format: 'WEBP VP8L', corner: 0, middle: 255 });
 });

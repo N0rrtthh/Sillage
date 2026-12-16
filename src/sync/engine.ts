@@ -32,7 +32,7 @@ function toRemote(row: Record<string, unknown>): Record<string, unknown> {
 }
 
 /** Normalises what the server returns into exactly the shape stored locally. */
-export function fromRemote(table: SyncedTable, row: RemoteRow): Record<string, unknown> {
+function fromRemote(table: SyncedTable, row: RemoteRow): Record<string, unknown> {
   const { sync_seq: _s, ...rest } = row;
   const out: Record<string, unknown> = { ...rest };
   for (const k of TIMESTAMPS) {

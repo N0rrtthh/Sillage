@@ -267,10 +267,12 @@ async function scrape(
     throw new ScrapeError(`Your perfume server couldn’t fetch it (${r.status})${why ? `: ${why}` : '.'}`);
   }
   if (!isObj(r.data)) throw new ScrapeError('Your perfume server sent an unexpected reply.');
-  if (str(r.data.status) && !/^(ok|success|completed?)$/i.test(str(r.data.status)) && !Array.isArray(r.data.perfumes)) {
-    throw new ScrapeError(str(r.data.message) || 'Your perfume server couldn’t fetch it.');
+  const rows = Array.isArray(r.data.perfumes) ? parsePerfumeRows(r.data.perfumes) : [];
+  // PerfumAPI answers 200 with status "error" or "warning" and no perfumes when its scrape fails: say why
+  if (rows.length === 0 && str(r.data.status) && !/^(ok|success|completed?)$/i.test(str(r.data.status))) {
+    throw new ScrapeError(`Your perfume server couldn’t scrape it: ${str(r.data.message) || str(r.data.status)}`);
   }
-  return Array.isArray(r.data.perfumes) ? parsePerfumeRows(r.data.perfumes) : [];
+  return rows;
 }
 
 /** Fetches one perfume by its Fragrantica page (exact, and the quickest). */

@@ -108,7 +108,7 @@ const PARTICLES = new Set([
   'by',
 ]);
 /** "bleu de chanel" → "Bleu de Chanel", for catalogue entries typed in lower case. */
-export function titleCase(s: string): string {
+function titleCase(s: string): string {
   return s
     .split(' ')
     .map((w, i) => {
