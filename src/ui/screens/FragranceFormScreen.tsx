@@ -30,8 +30,6 @@ import { fetchImage } from '../../photos/fetch';
 import { autoProcess } from '../../photos/image';
 import { FragrancePhotoSheet, PhotoSheet } from '../components/PhotoSheet';
 import { FragranceArt } from '../components/FragranceArt';
-import { FetchSheet } from '../components/FetchSheet';
-import { perfumeDbConfig } from '../../photos/perfumeDb';
 import { Skeleton } from '../components/Skeleton';
 
 interface Draft {
@@ -158,7 +156,6 @@ function FragranceForm({
   const up = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const [photo, setPhoto] = useState<FormPhoto | null>(null);
   const [photoSheet, setPhotoSheet] = useState(false);
-  const [fetchFor, setFetchFor] = useState<string | null>(null);
   const photoTry = useRef(0);
   useEffect(() => () => (photo?.state === 'ready' ? URL.revokeObjectURL(photo.url) : undefined), [photo]);
 
@@ -276,14 +273,7 @@ function FragranceForm({
             <Field label="Name" error={errors.name}>
               {(p) =>
                 isNew ? (
-                  <NameSuggest
-                    value={d.name}
-                    onChange={(v) => up('name', v)}
-                    onPick={fill}
-                    shelf={shelf}
-                    inputProps={p}
-                    onNotListed={perfumeDbConfig ? setFetchFor : undefined}
-                  />
+                  <NameSuggest value={d.name} onChange={(v) => up('name', v)} onPick={fill} shelf={shelf} inputProps={p} />
                 ) : (
                   <input
                     {...p}
@@ -603,9 +593,6 @@ function FragranceForm({
         </div>
       </form>
       {/* outside the form: the sheets have their own forms, and forms can't nest */}
-      {isNew ? (
-        <FetchSheet open={fetchFor !== null} query={fetchFor ?? ''} house={d.house} onPick={fill} onClose={() => setFetchFor(null)} />
-      ) : null}
       {isNew ? (
         <PhotoSheet
           open={photoSheet}

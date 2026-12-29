@@ -4,13 +4,10 @@ import { matchesQuery, normalize } from '../../domain/search';
 import type { Fragrance } from '../../domain/types';
 import { CONCENTRATION_SHORT } from '../../domain/labels';
 import { suggest, type CatalogItem } from '../../photos/catalog';
-import { Icon } from './Icon';
 import { perfumeDbSource } from '../../photos/perfumeDb';
 
 // one answer per query for this session; typing back and forth doesn't ask again
 const cache = new Map<string, CatalogItem[]>();
-/** After new perfumes arrive in the database, earlier answers are out of date. */
-export const clearSuggestCache = () => cache.clear();
 
 /**
  * The name field on "Add a fragrance", with suggestions as you type: fragrances already on your
@@ -22,15 +19,12 @@ export function NameSuggest({
   onPick,
   shelf,
   inputProps,
-  onNotListed,
 }: {
   value: string;
   onChange: (v: string) => void;
   onPick: (item: CatalogItem) => void;
   shelf: readonly Fragrance[];
   inputProps: { id: string; 'aria-invalid': boolean; 'aria-describedby'?: string };
-  /** offered under the results: fetch a perfume nobody has listed yet */
-  onNotListed?: (query: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<CatalogItem[]>([]);
@@ -187,25 +181,8 @@ export function NameSuggest({
           ) : null}
           {status === 'offline' ? <p className="suggest-note">You’re offline, so only your shelf is searched.</p> : null}
           {status === 'error' ? <p className="suggest-note">{error}</p> : null}
-          {status === 'idle' && items.length === 0 && answered ? <p className="suggest-note">Not in your perfume database yet.</p> : null}
-          {onNotListed && status !== 'searching' && answered ? (
-            <button
-              type="button"
-              className="suggest-fetch"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                setOpen(false);
-                onNotListed(q);
-              }}
-            >
-              <Icon name="download" />
-              <span>
-                <span className="name">
-                  {items.length ? 'Not the one? Fetch it from Fragrantica' : 'Not listed? Fetch it from Fragrantica'}
-                </span>
-                <span className="meta">Adds it to your perfume database, with notes and a photo</span>
-              </span>
-            </button>
+          {status === 'idle' && items.length === 0 && answered ? (
+            <p className="suggest-note">Not in your perfume database. Fill it in by hand.</p>
           ) : null}
         </div>
       ) : null}

@@ -38,7 +38,6 @@ Put these in `.env.local` (and, for the GitHub workflows, as repository **Variab
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `VITE_SUPABASE_URL`                          | `https://<project-ref>.supabase.co`                                                                                |
 | `VITE_SUPABASE_PUBLISHABLE_KEY`              | The publishable (or legacy `anon`) key from Project Settings → API. Never the `service_role` key.                  |
-| `VITE_PERFUME_API_URL` (optional)            | Your PerfumAPI server. Defaults to `https://perfumeapi-sillage.onrender.com`.                                      |
 | `VITE_PERFUME_DB_URL`, `VITE_PERFUME_DB_KEY` | Only if the `perfumes` table is in a different project from sync. They default to the two Supabase settings above. |
 
 ## Supabase (sync)
@@ -52,11 +51,9 @@ Put these in `.env.local` (and, for the GitHub workflows, as repository **Variab
 
 Signing in moves what's on the device into your account. Signing out syncs first, then erases the device.
 
-## Perfume database (PerfumAPI)
+## Perfume database
 
-Suggestions read the `perfumes` table directly from Supabase with the publishable key; it needs a `select` policy for `anon`. When a perfume is missing, **Fetch it from Fragrantica** asks your PerfumAPI server (`POST /scrape/url` with a Fragrantica link, or `/scrape/brand`), signed in with your session token. On the website the server must allow `https://n0rrtthh.github.io` in its CORS origins; the Android app isn't affected by CORS.
-
-Fragrantica's terms forbid scraping, so running the scraper is your call.
+Suggestions and photo lookups read the `perfumes` table directly from Supabase with the publishable key; it needs a `select` policy for `anon`. The table was filled once from a Kaggle dataset (see Credits), so perfumes released after it aren't there: add those by hand.
 
 ## Tests
 
@@ -89,3 +86,4 @@ Every push to `main` is checked, built and published to GitHub Pages by `.github
 - U²-NetP model (Apache 2.0) and its ONNX export from rembg (MIT): see `public/models/NOTICE.txt`.
 - ONNX Runtime Web (MIT) and libwebp via `@jsquash/webp` (Apache 2.0).
 - The test photo in `e2e/fixtures/` is CC BY-SA 4.0: see `e2e/fixtures/ATTRIBUTION.md`.
+- Perfume data: [Fragrantica Perfumes](https://www.kaggle.com/datasets/ledecanteur/fragrantica-perfumes) by Le Decanteur (CC BY-NC-SA 4.0).

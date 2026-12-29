@@ -416,7 +416,7 @@ function LookupSection() {
       toast.show(
         r.found
           ? `Found ${r.found} of ${r.total} photos`
-          : 'None of them are in your perfume database yet. Fetch them from Fragrantica, or add photos from each fragrance’s page.',
+          : 'None of them are in your perfume database. You can add photos from each fragrance’s page.',
       );
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') toast.show('Stopped looking for photos');
@@ -432,8 +432,8 @@ function LookupSection() {
       {perfumeDbConfig ? (
         <>
           <p className="muted" style={{ marginTop: 6 }}>
-            Names, notes and photos come from your perfume database, filled by your PerfumAPI scraper. When a perfume isn’t there yet, fetch
-            it from Fragrantica while adding it.
+            Names, notes and photos come from your perfume database, a saved copy of about 38,000 perfumes. If one isn’t there, add it by
+            hand.
           </p>
           <div style={{ marginTop: 16 }}>
             {run ? (

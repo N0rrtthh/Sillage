@@ -1,6 +1,6 @@
 /**
  * Looking fragrances up, for name suggestions while typing and for photos. The one source is your
- * perfume database (perfumeDb.ts): the Supabase table your PerfumAPI scraper fills. This file holds
+ * perfume database (perfumeDb.ts): a Supabase table filled from a Kaggle dataset. This file holds
  * the shared item shape, name clean-up and ranking.
  */
 import { normalize } from '../domain/search';
@@ -145,7 +145,7 @@ export interface PerfumeSource {
 }
 
 /**
- * Searches your perfume database: best matches first, duplicates (the same perfume scraped twice)
+ * Searches your perfume database: best matches first, duplicates (the same perfume listed twice)
  * removed. With no database configured there is nothing to search. Errors are thrown, so the
  * caller can say what went wrong.
  */

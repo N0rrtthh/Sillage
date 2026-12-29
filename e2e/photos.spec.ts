@@ -83,13 +83,14 @@ test('suggestions warn about duplicates already on the shelf', async ({ page }) 
   await expect(page.getByRole('link', { name: /Vibrato/ })).toBeVisible();
 });
 
-test('a perfume missing from the database can be fetched (offered) or added by hand', async ({ page }) => {
+test('a perfume missing from the database is added by hand', async ({ page }) => {
   await page.goto('./shelf/new');
   await page.getByLabel('Name').fill('Nobody Knows This');
-  await expect(page.getByText('Not in your perfume database yet.')).toBeVisible();
-  // fetching needs sign-in to your Supabase project, which this test build doesn't have
-  await page.getByRole('button', { name: /Not listed\? Fetch it from Fragrantica/ }).click();
-  await expect(page.getByRole('dialog')).toContainText('this build doesn’t have');
+  await expect(page.getByText('Not in your perfume database. Fill it in by hand.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Fragrantica/ })).toHaveCount(0);
+  await page.getByLabel('House').fill('Somewhere');
+  await page.getByRole('button', { name: 'Add to shelf' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Nobody Knows This' })).toBeVisible();
 });
 
 test('add, adjust and remove a photo from the detail page, including your own file', async ({ page }) => {

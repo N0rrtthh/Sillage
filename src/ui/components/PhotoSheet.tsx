@@ -207,7 +207,7 @@ function PhotoSource({
               <Icon name="search" /> Search
             </button>
           </div>
-          <p className="hint">Searches your perfume database. Not there? Fetch it from Fragrantica while adding a fragrance.</p>
+          <p className="hint">Searches your perfume database. Not there? Choose your own photo, or paste a picture’s address.</p>
         </form>
       ) : null}
 

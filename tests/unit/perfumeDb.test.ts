@@ -1,17 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { suggest } from '../../src/photos/catalog';
-import {
-  cleanFragranticaName,
-  isFragranticaPage,
-  parsePerfumeRows,
-  perfumeSearchUrl,
-  scrapeBrand,
-  scrapeByUrl,
-  searchPerfumeDb,
-  type FetchStage,
-} from '../../src/photos/perfumeDb';
+import { cleanFragranticaName, parsePerfumeRows, perfumeSearchUrl, searchPerfumeDb } from '../../src/photos/perfumeDb';
 
-// shaped like PerfumAPI's PerfumeResponse (from its OpenAPI schema)
+// a row of the `perfumes` table
 const ROW = {
   id: '6f0c7d3e-1111-4222-8333-944445555666',
   name: 'Vibrato Sospiro Perfumes for women and men',
@@ -31,14 +22,12 @@ const ROW = {
   created_at: '2026-12-16T00:00:00Z',
 };
 const CFG = { url: 'https://proj.supabase.co', key: 'sb_publishable_test' };
-const API = 'https://api.test';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.useRealTimers();
 });
 
 describe('perfume database', () => {
@@ -55,7 +44,6 @@ describe('perfume database', () => {
       notes_base: ['vanilla', 'musk'],
       image: ROW.image_url,
       source: ROW.perfume_url,
-      details: { rating: 4.31, votes: 1203, gender: 'unisex', longevity: 'long lasting', sillage: 'strong' },
     });
     expect(parsePerfumeRows([{ name: '' }, { brand: 'x' }])).toEqual([]);
     expect(() => parsePerfumeRows({ perfumes: [] })).toThrow(/unexpected/);
@@ -97,102 +85,5 @@ describe('perfume database', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json([ROW]));
     const r = await suggest('sospiro vibrato', { perfumeDb: { search: (q, signal) => searchPerfumeDb(q, CFG, signal) } });
     expect(r.items.map((i) => [i.provider, i.name, i.house])).toEqual([['pdb', 'Vibrato', 'Sospiro Perfumes']]);
-  });
-});
-
-describe('fetching new perfumes through PerfumAPI', () => {
-  it('only accepts Fragrantica perfume pages', async () => {
-    expect(isFragranticaPage(ROW.perfume_url)).toBe(true);
-    expect(isFragranticaPage('https://www.fragrantica.com/designers/Dior.html')).toBe(false);
-    expect(isFragranticaPage('http://www.fragrantica.com/perfume/a/b.html')).toBe(false);
-    await expect(scrapeByUrl('https://example.com/x.html', 't', () => undefined, undefined, API)).rejects.toThrow(/isn’t a Fragrantica/);
-  });
-
-  it('sends the token and the page, reports its stages, and returns what was saved', async () => {
-    const calls: { url: string; init: RequestInit }[] = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      calls.push({ url: String(input), init: init! });
-      if (String(input).endsWith('/health')) return json({ status: 'healthy' });
-      return json({ status: 'success', message: 'ok', scraped_count: 1, inserted_count: 1, perfumes: [ROW] });
-    });
-    const stages: FetchStage[] = [];
-    const items = await scrapeByUrl(ROW.perfume_url, 'jwt-token', (s) => stages.push(s), undefined, API);
-    expect(items.map((i) => i.name)).toEqual(['Vibrato']);
-    expect(stages).toEqual(['scraping']); // awake already: no "waking"
-    const post = calls[1]!;
-    expect(post.url).toBe(`${API}/scrape/url`);
-    expect(post.init.method).toBe('POST');
-    expect(post.init.headers).toMatchObject({ Authorization: 'Bearer jwt-token', 'Content-Type': 'application/json' });
-    expect(JSON.parse(String(post.init.body))).toEqual({ perfume_url: ROW.perfume_url });
-  });
-
-  it('says it is waking a sleeping server', async () => {
-    vi.useFakeTimers();
-    let wake!: () => void;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (String(input).endsWith('/health')) {
-        await new Promise<void>((r) => (wake = r));
-        return json({ status: 'healthy' });
-      }
-      return json({ status: 'success', message: '', scraped_count: 3, inserted_count: 3, perfumes: [ROW, ROW, ROW] });
-    });
-    const stages: FetchStage[] = [];
-    const p = scrapeBrand('Sospiro Perfumes', 50, 't', (s) => stages.push(s), undefined, API);
-    await vi.advanceTimersByTimeAsync(3000);
-    expect(stages).toEqual(['waking']);
-    wake();
-    await vi.advanceTimersByTimeAsync(0);
-    const items = await p;
-    expect(stages).toEqual(['waking', 'scraping']);
-    expect(items).toHaveLength(3);
-  });
-
-  it('caps the brand count and needs a house', async () => {
-    const f = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation(async (input) =>
-        String(input).endsWith('/health') ? json({}) : json({ status: 'success', message: '', scraped_count: 0, inserted_count: 0 }),
-      );
-    expect(await scrapeBrand('Xerjoff', 500, 't', () => undefined, undefined, API)).toEqual([]);
-    expect(JSON.parse(String(f.mock.calls[1]![1]!.body))).toEqual({ brand_name: 'Xerjoff', limit: 20 });
-    await expect(scrapeBrand('  ', 5, 't', () => undefined, undefined, API)).rejects.toThrow(/house/);
-  });
-
-  it('turns server answers into plain messages', async () => {
-    const reply = (status: number, body: unknown) =>
-      vi
-        .spyOn(globalThis, 'fetch')
-        .mockImplementation(async (input) => (String(input).endsWith('/health') ? json({}) : json(body, status)));
-    reply(401, { detail: 'Invalid token' });
-    await expect(scrapeByUrl(ROW.perfume_url, 't', () => undefined, undefined, API)).rejects.toThrow(/sign-in/);
-    vi.restoreAllMocks();
-    reply(422, { detail: [{ loc: ['body', 'perfume_url'], msg: 'field required', type: 'missing' }] });
-    await expect(scrapeByUrl(ROW.perfume_url, 't', () => undefined, undefined, API)).rejects.toThrow('field required');
-    vi.restoreAllMocks();
-    reply(500, { detail: 'Fragrantica blocked the request' });
-    await expect(scrapeByUrl(ROW.perfume_url, 't', () => undefined, undefined, API)).rejects.toThrow(/\(500\): Fragrantica blocked/);
-    // PerfumAPI's real replies when its scrape fails: 200, a status word and no perfumes
-    vi.restoreAllMocks();
-    const failed = `Failed to scrape perfume from URL: ${ROW.perfume_url}`;
-    reply(200, { status: 'error', message: failed, scraped_count: 0, inserted_count: 0, perfumes: [] });
-    await expect(scrapeByUrl(ROW.perfume_url, 't', () => undefined, undefined, API)).rejects.toThrow(`couldn’t scrape it: ${failed}`);
-    vi.restoreAllMocks();
-    reply(200, {
-      status: 'warning',
-      message: "No perfumes were scraped for brand 'Dior'",
-      scraped_count: 0,
-      inserted_count: 0,
-      perfumes: [],
-    });
-    await expect(scrapeBrand('Dior', 3, 't', () => undefined, undefined, API)).rejects.toThrow("No perfumes were scraped for brand 'Dior'");
-    // a warning that still brought perfumes back is a result, not an error
-    vi.restoreAllMocks();
-    reply(200, { status: 'warning', message: 'Some were skipped', scraped_count: 1, inserted_count: 1, perfumes: [ROW] });
-    expect(await scrapeBrand('Dior', 3, 't', () => undefined, undefined, API)).toHaveLength(1);
-  });
-
-  it('explains when the browser can’t reach the server', async () => {
-    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
-    await expect(scrapeByUrl(ROW.perfume_url, 't', () => undefined, undefined, API)).rejects.toThrow(/CORS/);
   });
 });

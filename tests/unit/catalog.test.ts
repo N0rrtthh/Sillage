@@ -84,7 +84,7 @@ describe('catalogue: suggest()', () => {
         item('Erba Pura', 'Sospiro Perfumes'), // doesn't contain "vibrato": dropped
         item('Vibrato Extrait', 'Sospiro Perfumes'),
         item('Vibrato', 'Sospiro Perfumes'),
-        item('Vibrato', 'Sospiro Perfumes'), // scraped twice
+        item('Vibrato', 'Sospiro Perfumes'), // listed twice
       ]),
     });
     expect(r.items.map((i) => i.name)).toEqual(['Vibrato Extrait', 'Vibrato']);

@@ -6,7 +6,7 @@ export { expect };
 /** The perfume database every e2e build points at (VITE_PERFUME_DB_URL); answered by the fixture below. */
 export const PERFUME_DB = 'https://perfumes.e2e.test';
 
-/** A row as PerfumAPI stores it. */
+/** A row of the `perfumes` table. */
 export interface PerfumeRow {
   id: string;
   name: string;
